@@ -125,13 +125,19 @@ SPDX-License-Identifier: Apache-2.0
         the rest.</p>
       <label>Role
         <select id="role-select">
-          <option value="multi">Multi-sensor (all pipelines)</option>
-          <option value="air">Air — ADS-B 1090/978 aircraft</option>
+          <option value="air">Air — manned + unmanned (ADS-B/UAT + Remote ID + DJI DroneID)</option>
+          <option value="manned">Manned — ADS-B 1090/978 aircraft</option>
+          <option value="unmanned">Unmanned — drones (Remote ID + DJI DroneID)</option>
           <option value="maritime">Maritime — AIS vessels</option>
           <option value="cuas">C-UAS — drone detection</option>
+          <option value="multi">Multi-sensor (all pipelines)</option>
           <option value="relay">Relay — CoT routing only</option>
         </select>
       </label>
+      <!-- JS rebuilds these options from `aryaos-role list` JSON once it loads:
+           hiding manned/unmanned on a backend that predates them, and adding a
+           synthetic "Custom (<caps>)" entry when the current ARYAOS_CAPABILITIES
+           doesn't exactly equal any preset (never silently re-mapped onto one). -->
       <div id="role-units" class="aos-hint"></div>
       <div class="aos-actions-inline">
         <button class="aos-btn aos-primary" id="btn-role-apply">Apply role</button>

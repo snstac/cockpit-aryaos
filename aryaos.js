@@ -636,9 +636,128 @@ function refreshNeighbors() {
 /* --- Device role card --- */
 let roleData = null;
 
+// Order and labels the "Device role" dropdown shows, matching how G asked for
+// it: Air first (the combined air picture), then its two components, then
+// the other presets. `aryaos-role list` JSON has no per-role label (only
+// per-capability ones under "caps"), so labels always come from here; which
+// of these *options* actually appear is derived from the JSON's "roles" keys
+// when the backend provides them (see rebuildRoleOptions).
+const ROLE_DEFS = [
+    { role: "air", label: "Air — manned + unmanned (ADS-B/UAT + Remote ID + DJI DroneID)" },
+    { role: "manned", label: "Manned — ADS-B 1090/978 aircraft" },
+    { role: "unmanned", label: "Unmanned — drones (Remote ID + DJI DroneID)" },
+    { role: "maritime", label: "Maritime — AIS vessels" },
+    { role: "cuas", label: "C-UAS — drone detection" },
+    { role: "multi", label: "Multi-sensor (all pipelines)" },
+    { role: "relay", label: "Relay — CoT routing only" },
+];
+
+// Used only when `aryaos-role list` itself fails (no aryaos-role at all, i.e.
+// an image older than aryaos-overlay 2.2): the five presets that existed
+// before manned/unmanned, with "air"'s original ADS-B-only description --
+// this backend can't be asked whether its "air" also covers DJI DroneID.
+const LEGACY_FALLBACK_DEFS = [
+    { role: "multi", label: "Multi-sensor (all pipelines)" },
+    { role: "air", label: "Air — ADS-B 1090/978 aircraft" },
+    { role: "maritime", label: "Maritime — AIS vessels" },
+    { role: "cuas", label: "C-UAS — drone detection" },
+    { role: "relay", label: "Relay — CoT routing only" },
+];
+
+// Order-independent, deduped capability set for exact-match comparisons.
+function normCapSet(caps) {
+    const arr = Array.isArray(caps) ? caps : String(caps || "").trim().split(/\s+/).filter(Boolean);
+    return Array.from(new Set(arr)).sort().join(" ");
+}
+
+// A role's JSON entry lists only its systemd units, not capability keys. Per
+// aryaos-role's cap_units, each capability's unit list is disjoint from every
+// other capability's, so a role's capability set can be recovered exactly: a
+// capability belongs to the role iff ALL of its units are in the role's unit
+// list, and that recovered set is only trustworthy once its union accounts
+// for every one of the role's units (nothing left unexplained).
+function capsForRoleUnits(roleUnits, capsDef) {
+    const unitSet = new Set(roleUnits || []);
+    const caps = [];
+    const covered = new Set();
+    for (const [cap, def] of Object.entries(capsDef || {})) {
+        const units = def.units || [];
+        if (units.length && units.every((u) => unitSet.has(u))) {
+            caps.push(cap);
+            units.forEach((u) => covered.add(u));
+        }
+    }
+    return { caps, exact: covered.size === unitSet.size };
+}
+
+// Build the <select> options from whichever defs apply, preserving ROLE_DEFS
+// order. `supported`, when given, is the set of role keys the backend's own
+// JSON reported (roleData.roles) -- options outside it are omitted rather
+// than disabled, so an operator can never select a preset (e.g. manned /
+// unmanned) the running aryaos-role doesn't actually implement yet.
+function rebuildRoleOptions(defs, supported) {
+    const select = $("role-select");
+    select.innerHTML = "";
+    for (const { role, label } of defs) {
+        if (supported && !supported.has(role)) continue;
+        const opt = document.createElement("option");
+        opt.value = role;
+        opt.textContent = label;
+        select.appendChild(opt);
+    }
+}
+
+// Pick (or synthesize) the option matching the box's actual current
+// capabilities. Never guesses: if ARYAOS_CAPABILITIES doesn't exactly equal
+// any preset's capability set -- e.g. a box left on legacy air ("adsb rid")
+// after a backend update redefines air's capabilities -- show a synthetic
+// "Custom (<caps>)" entry instead of preselecting the nearest-sounding
+// preset. "custom" is not a real aryaos-role role, so Apply is disabled
+// while it's selected: nothing re-applies anything until the operator
+// deliberately picks a real preset.
+function selectCurrentRole() {
+    const select = $("role-select");
+    const stale = select.querySelector('option[value="custom"]');
+    if (stale) stale.remove();
+
+    let matched = null;
+    if (roleData && roleData.roles && roleData.caps) {
+        const curNorm = normCapSet(roleData.capabilities);
+        for (const { role } of ROLE_DEFS) {
+            const entry = roleData.roles[role];
+            if (!entry || !select.querySelector('option[value="' + role + '"]')) continue;
+            const { caps, exact } = capsForRoleUnits(entry.units, roleData.caps);
+            if (exact && normCapSet(caps) === curNorm) {
+                matched = role;
+                break;
+            }
+        }
+    }
+
+    if (matched) {
+        select.value = matched;
+    } else if (roleData) {
+        const opt = document.createElement("option");
+        opt.value = "custom";
+        opt.textContent = "Custom (" + (roleData.capabilities || "none") + ")";
+        select.insertBefore(opt, select.firstChild);
+        select.value = "custom";
+    }
+    updateApplyEnabled();
+}
+
+function updateApplyEnabled() {
+    $("btn-role-apply").disabled = $("role-select").value === "custom";
+}
+
 function renderRoleUnits() {
     const el = $("role-units");
     const role = $("role-select").value;
+    if (role === "custom") {
+        el.textContent = "Current capabilities (" + (roleData && roleData.capabilities ? roleData.capabilities : "none")
+            + ") don't match any preset below. Pick one and Apply to switch to it.";
+        return;
+    }
     if (!roleData || !roleData.roles || !roleData.roles[role]) {
         el.textContent = "";
         return;
@@ -653,12 +772,15 @@ function refreshRole() {
     cockpit.spawn(["/usr/local/sbin/aryaos-role", "list"], { superuser: "try", err: "message" })
         .then((out) => {
             roleData = JSON.parse(out);
-            if (roleData.current && $("role-select").querySelector('[value="' + roleData.current + '"]'))
-                $("role-select").value = roleData.current;
+            const supported = roleData.roles ? new Set(Object.keys(roleData.roles)) : null;
+            rebuildRoleOptions(ROLE_DEFS, supported);
+            selectCurrentRole();
             renderRoleUnits();
         })
         .catch(() => {
             roleData = null;
+            rebuildRoleOptions(LEGACY_FALLBACK_DEFS, null);
+            updateApplyEnabled();
             $("role-units").textContent = "Role helper unavailable (needs aryaos-overlay >= 2.2).";
         });
 }
@@ -666,6 +788,7 @@ function refreshRole() {
 function applyRole() {
     const el = $("role-status");
     const role = $("role-select").value;
+    if (role === "custom") return; // synthetic entry, not a real aryaos-role role
     if (!window.confirm("Apply role '" + role + "'? Sensor services outside this role stop and are disabled at boot."))
         return;
     const btn = $("btn-role-apply");
@@ -673,7 +796,6 @@ function applyRole() {
     cockpit.spawn(["/usr/local/sbin/aryaos-role", "set", role],
         { superuser: "require", err: "message" })
         .then(() => {
-            btn.disabled = false;
             setStatus(el, "Role applied: " + role + ".", true);
             refreshRole();
             refreshServices();
@@ -1247,7 +1369,7 @@ $("btn-support-generate").addEventListener("click", generateSupportBundle);
 $("btn-support-download").addEventListener("click", downloadSupportBundle);
 $("btn-nodered-pass").addEventListener("click", setNoderedPassword);
 $("btn-radios-refresh").addEventListener("click", refreshRadios);
-$("role-select").addEventListener("change", renderRoleUnits);
+$("role-select").addEventListener("change", () => { renderRoleUnits(); updateApplyEnabled(); });
 $("btn-role-apply").addEventListener("click", applyRole);
 $("btn-hotspot-save").addEventListener("click", () => setHotspotPassword($("hotspot-pass").value));
 $("btn-hotspot-clear").addEventListener("click", () => {
