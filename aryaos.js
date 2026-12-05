@@ -664,6 +664,37 @@ const LEGACY_FALLBACK_DEFS = [
     { role: "relay", label: "Relay — CoT routing only" },
 ];
 
+// A pre-#302 backend (snstac/aryaos before 2c3363b2) lists roles but has no
+// manned/unmanned presets, and its "air" is the old "adsb rid" union with no
+// DJI DroneID. ROLE_DEFS' Air label would then claim DJI the box will never
+// run, so on such a backend the Air label is built from the capabilities the
+// backend's own air entry actually carries. Anything that can't be recovered
+// exactly falls back to the original ADS-B-only label: never over-claim.
+const LEGACY_AIR_LABEL = "Air — ADS-B 1090/978 aircraft";
+const AIR_CAP_PARTS = [
+    ["adsb", "ADS-B 1090/978 aircraft"],
+    ["rid", "Remote ID"],
+    ["dji", "DJI DroneID"],
+];
+
+function legacyAirLabel(data) {
+    const entry = data && data.roles && data.roles.air;
+    if (!entry || !data.caps) return LEGACY_AIR_LABEL;
+    const { caps, exact } = capsForRoleUnits(entry.units, data.caps);
+    const known = new Set(AIR_CAP_PARTS.map(([cap]) => cap));
+    if (!exact || !caps.includes("adsb") || caps.some((c) => !known.has(c))) return LEGACY_AIR_LABEL;
+    const parts = AIR_CAP_PARTS.filter(([cap]) => caps.includes(cap)).map(([, text]) => text);
+    return "Air — " + parts.join(" + ");
+}
+
+// The defs to show for this backend: ROLE_DEFS as-is when the backend knows
+// the manned preset (#302 and later), else ROLE_DEFS with the legacy Air label.
+function roleDefsFor(data) {
+    if (data && data.roles && data.roles.manned) return ROLE_DEFS;
+    const airLabel = legacyAirLabel(data);
+    return ROLE_DEFS.map((d) => (d.role === "air" ? { role: d.role, label: airLabel } : d));
+}
+
 // Order-independent, deduped capability set for exact-match comparisons.
 function normCapSet(caps) {
     const arr = Array.isArray(caps) ? caps : String(caps || "").trim().split(/\s+/).filter(Boolean);
@@ -773,7 +804,7 @@ function refreshRole() {
         .then((out) => {
             roleData = JSON.parse(out);
             const supported = roleData.roles ? new Set(Object.keys(roleData.roles)) : null;
-            rebuildRoleOptions(ROLE_DEFS, supported);
+            rebuildRoleOptions(roleDefsFor(roleData), supported);
             selectCurrentRole();
             renderRoleUnits();
         })

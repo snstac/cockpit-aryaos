@@ -218,3 +218,48 @@ test("applyRole() is a no-op for the synthetic custom entry", () => {
         "applyRole must bail out before confirm()/spawn() for the custom entry"
     );
 });
+
+// Drives the real refreshRole() with a stubbed cockpit.spawn returning the
+// given `aryaos-role list` payload, then waits for the promise chain.
+async function refreshWith(run, payload) {
+    run(`var cockpit = { spawn: () => Promise.resolve(${JSON.stringify(JSON.stringify(payload))}) };
+         refreshRole();`);
+    await new Promise((resolve) => setImmediate(resolve));
+}
+
+test("refreshRole on a #302+ backend keeps the combined Air label (it does run DJI)", async () => {
+    const { run, select } = loadRoleCardModule();
+    await refreshWith(run, newBackendRoleData("adsb dji rid", "air"));
+    assert.equal(select.querySelector('[value="air"]').textContent,
+        "Air — manned + unmanned (ADS-B/UAT + Remote ID + DJI DroneID)");
+    assert.equal(select.value, "air");
+});
+
+test("refreshRole on a pre-#302 backend (no manned role) shows a legacy Air label that does not claim DJI", async () => {
+    const { run, select, applyBtn } = loadRoleCardModule();
+    await refreshWith(run, oldBackendRoleData("adsb rid", "air"));
+    const air = select.querySelector('[value="air"]');
+    assert.equal(air.textContent, "Air — ADS-B 1090/978 aircraft + Remote ID");
+    assert.doesNotMatch(air.textContent, /DJI|DroneID|manned/);
+    assert.deepEqual(select.children.map((o) => o.value), ["air", "maritime", "cuas", "multi", "relay"]);
+    assert.equal(select.value, "air");
+    assert.equal(applyBtn.disabled, false);
+    // The shared ROLE_DEFS table itself is untouched for the next refresh.
+    assert.equal(run('ROLE_DEFS.find((d) => d.role === "air").label'),
+        "Air — manned + unmanned (ADS-B/UAT + Remote ID + DJI DroneID)");
+});
+
+test("legacy Air label falls back to ADS-B only when the old air entry can't be recovered exactly", () => {
+    const { run } = loadRoleCardModule();
+    const data = oldBackendRoleData("adsb rid", "air");
+    data.roles.air.units.push("some-unknown-unit");
+    assert.equal(run(`legacyAirLabel(${JSON.stringify(data)})`), "Air — ADS-B 1090/978 aircraft");
+    assert.equal(run("legacyAirLabel(null)"), "Air — ADS-B 1090/978 aircraft");
+});
+
+test("legacy Air label on an ADS-B-only old air preset names ADS-B only", () => {
+    const { run } = loadRoleCardModule();
+    const data = oldBackendRoleData("adsb", "air");
+    data.roles.air.units = [...data.caps.adsb.units];
+    assert.equal(run(`legacyAirLabel(${JSON.stringify(data)})`), "Air — ADS-B 1090/978 aircraft");
+});
