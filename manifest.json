@@ -10,6 +10,11 @@
           "url": "https://aryaos.readthedocs.io/"
         }
       ]
+    },
+    "node-red": {
+      "label": "Node-RED",
+      "path": "node-red.html",
+      "order": 6
     }
   },
   "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'"
