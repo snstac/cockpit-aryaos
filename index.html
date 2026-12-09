@@ -407,12 +407,15 @@ SPDX-License-Identifier: Apache-2.0
       </div>
       <span id="reset-status" class="aos-status"></span>
 
-      <h3 style="margin-top:1.5rem">Zeroize (secure sanitize)</h3>
-      <p class="aos-hint">Shreds and removes <strong>every</strong> key, credential, network secret, log,
-        recorded track, and identity, overwrites free space, and reboots clean. For decommissioning or
-        before the box leaves your control. The box stays usable.</p>
-      <p class="aos-hint"><strong>Flash-media limit:</strong> wear-leveling means overwrite/TRIM is
-        best-effort, not a guarantee. For a hard guarantee use full-disk encryption or destroy the media.</p>
+      <h3 style="margin-top:1.5rem">Zeroize</h3>
+      <p class="aos-hint"><strong>Data loss:</strong> Back up any data or configuration that you must keep.
+        You cannot undo Zeroize. Zeroize attempts to delete selected files and credentials and clear device identity.
+        It requests a restart for first-boot setup. Unlike a factory reset, Zeroize also targets logs and shell history.</p>
+      <p class="aos-hint"><strong>Flash-media limitation:</strong> Do not rely on Zeroize alone before the media leaves your control.
+        Zeroize does not guarantee secure erasure. Flash media can retain old data.
+        If you keep saved networks, saved passwords can remain.
+        A failed request to keep networks can leave that option set for a later Zeroize service run in the same boot.
+        Saved connections and the hotspot password can remain even if you leave the checkbox clear.</p>
       <div class="aos-row">
         <label class="aos-check"><input type="checkbox" id="zeroize-keep-network"> Keep saved Wi-Fi networks (default: wipe them)</label>
       </div>
