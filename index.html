@@ -313,23 +313,6 @@ SPDX-License-Identifier: Apache-2.0
       <div id="support-last" class="aos-hint"></div>
     </section>
 
-    <section class="aos-card" id="card-nodered">
-      <h2>Node-RED admin password</h2>
-      <p class="aos-hint">Node-RED ships with a publicly known default admin password
-        (<code>aryaos415</code>) and its editor can run code on this device — set a unique
-        password before fielding this unit. Node-RED restarts after the change.</p>
-      <div class="aos-row">
-        <label>New password
-          <input type="password" id="nodered-pass" autocomplete="new-password" minlength="8">
-        </label>
-        <label>Confirm password
-          <input type="password" id="nodered-pass2" autocomplete="new-password" minlength="8">
-        </label>
-      </div>
-      <button class="aos-btn" id="btn-nodered-pass">Set Node-RED password</button>
-      <span id="nodered-status" class="aos-status"></span>
-    </section>
-
     <section class="aos-card" id="card-tailscale">
       <div class="aos-section-head">
         <h2>VPN (Tailscale)</h2>
@@ -353,7 +336,7 @@ SPDX-License-Identifier: Apache-2.0
     <section class="aos-card" id="card-backup">
       <h2>Backup &amp; restore</h2>
       <p class="aos-hint">Save the full device configuration — site settings, TAK certificates,
-        COTBridge lanes, per-gateway settings, network, and Node-RED — to a restorable archive.
+        COTBridge lanes, per-gateway settings, and network settings — to a restorable archive.
         Use it to migrate to a replacement box or keep a golden config.</p>
       <div class="aos-row">
         <label class="aos-check"><input type="checkbox" id="backup-secrets" checked> Include private keys &amp; Wi-Fi passwords

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Node-RED</title>
+  <link rel="stylesheet" href="aryaos.css">
+  <script src="../base1/cockpit.js"></script>
+</head>
+<body>
+  <main class="aos-main">
+    <h1>Node-RED</h1>
+    <p id="unavailable" role="status">Checking Node-RED service…</p>
+    <details id="setup" class="aos-card" hidden>
+      <summary id="state"></summary>
+      <p id="links" hidden>
+        <a href="/nr/" target="_blank" rel="noopener">Open editor</a> ·
+        <a href="/nr/ui/" target="_blank" rel="noopener">Open dashboard</a> (if a dashboard flow is deployed)
+      </p>
+      <button class="aos-btn" id="disable" type="button" hidden>Turn off</button>
+      <section aria-labelledby="password-title">
+        <h2 id="password-title">Node-RED admin password</h2>
+        <p class="aos-hint">The editor can run code on this device. Set a unique password before you turn Node-RED on.</p>
+        <div class="aos-row">
+          <label>New password
+            <input type="password" id="password" autocomplete="new-password" minlength="8">
+          </label>
+          <label>Confirm password
+            <input type="password" id="confirm" autocomplete="new-password" minlength="8">
+          </label>
+        </div>
+        <div class="aos-actions-inline">
+          <button class="aos-btn" id="save" type="button" disabled>Set Node-RED password</button>
+          <button class="aos-btn aos-primary" id="enable" type="button" hidden>Set password and turn on</button>
+        </div>
+      </section>
+    </details>
+    <p id="result" class="aos-status" role="status"></p>
+  </main>
+  <script src="node-red.js"></script>
+</body>
+</html>

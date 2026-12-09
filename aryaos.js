@@ -1229,32 +1229,6 @@ function wireZeroize(hostname) {
     });
 }
 
-/* --- Node-RED admin password card --- */
-function setNoderedPassword() {
-    const el = $("nodered-status");
-    const pass = $("nodered-pass").value;
-    const pass2 = $("nodered-pass2").value;
-    if (pass.length < 8)
-        return setStatus(el, "Password must be at least 8 characters.", false);
-    if (pass !== pass2)
-        return setStatus(el, "Passwords do not match.", false);
-    const btn = $("btn-nodered-pass");
-    btn.disabled = true;
-    cockpit.spawn(["/usr/local/sbin/aryaos-set-nodered-password"],
-        { superuser: "require", err: "message" })
-        .input(pass + "\n", false)
-        .then(() => {
-            btn.disabled = false;
-            $("nodered-pass").value = "";
-            $("nodered-pass2").value = "";
-            setStatus(el, "Password updated; Node-RED restarted.", true);
-        })
-        .catch((ex) => {
-            btn.disabled = false;
-            setStatus(el, "Failed: " + (ex.message || ex), false);
-        });
-}
-
 /* --- Tailscale VPN card --- */
 const TAILSCALE = "/usr/bin/tailscale";
 let tsLoginProc = null;
@@ -1398,7 +1372,6 @@ $("btn-update-check").addEventListener("click", checkUpdates);
 $("btn-update-apply").addEventListener("click", applyUpdates);
 $("btn-support-generate").addEventListener("click", generateSupportBundle);
 $("btn-support-download").addEventListener("click", downloadSupportBundle);
-$("btn-nodered-pass").addEventListener("click", setNoderedPassword);
 $("btn-radios-refresh").addEventListener("click", refreshRadios);
 $("role-select").addEventListener("change", () => { renderRoleUnits(); updateApplyEnabled(); });
 $("btn-role-apply").addEventListener("click", applyRole);
