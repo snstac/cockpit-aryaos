@@ -299,16 +299,12 @@ function importEnrollmentUrl() {
 // changed meaning across backend versions). Do not change the update path or
 // the legacy AOS_SERVICES restart contract.
 const SERVICE_CAPS = {
-    adsb: ["readsb", "dump1090-fa", "dump978-fa", "adsbcot", "gdlcot"],
+    adsb: ["readsb", "dump1090-fa", "dump978-fa", "adsbcot"],
     uat: ["dump978-fa", "adsbcot"],
-    ais: ["ais-catcher", "aiscot"],
-    acars: ["acarsdec", "acarscot"],
     dji: ["dronecot", "dronecot-dji"],
     "wifi-rid": ["dronecot-wifi"],
     "ble-rid": ["dronecot-ble"],
     rid: ["dronecot-dronescout"],
-    sik: ["sikw00fcot"],
-    sapient: ["sapientcot"],
 };
 const CORE_SERVICES = ["cotbridge", "gpscot", "lincot", "gpsd"];
 

@@ -65,9 +65,16 @@ test('Air service table suppresses unrelated services, including the fallback pa
 });
 
 test('disabled in-role service stays visible, and a non-Air custom cap still filters precisely', () => {
-    const fixture = servicesFixture('ais');
-    assert.deepEqual(fixture.render(apps), ['cotbridge', 'gpscot', 'aiscot']);
-    assert.deepEqual(fixture.fallback(), ['cotbridge', 'aiscot']);
+    const fixture = servicesFixture('wifi-rid');
+    const customApps = [...apps, { app: 'dronecot-wifi', health: { state: 'disabled' } }];
+    assert.deepEqual(fixture.render(customApps), ['cotbridge', 'gpscot', 'dronecot-wifi']);
+    assert.deepEqual(fixture.fallback(), ['cotbridge']);
+});
+
+test('out-of-scope capabilities cannot expose unrelated stock rows', () => {
+    const fixture = servicesFixture('ais acars sik sapient');
+    assert.deepEqual(fixture.render(apps), ['cotbridge', 'gpscot']);
+    assert.deepEqual(fixture.fallback(), ['cotbridge']);
 });
 
 test('a UAT-only capability keeps its gateway row without exposing 1090 or maritime', () => {
