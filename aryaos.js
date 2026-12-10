@@ -821,6 +821,8 @@ function refreshRole() {
             rebuildRoleOptions(roleDefsFor(roleData), supported);
             selectCurrentRole();
             renderRoleUnits();
+            refreshServices();
+            refreshAntsdrHealth();
         })
         .catch(() => {
             roleData = null;
@@ -844,7 +846,6 @@ function applyRole() {
         .then(() => {
             setStatus(el, "Role applied: " + role + ".", true);
             refreshRole();
-            refreshServices();
         })
         .catch((ex) => {
             btn.disabled = false;
