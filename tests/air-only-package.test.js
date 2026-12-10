@@ -70,6 +70,12 @@ test('disabled in-role service stays visible, and a non-Air custom cap still fil
     assert.deepEqual(fixture.fallback(), ['cotbridge', 'aiscot']);
 });
 
+test('a UAT-only capability keeps its gateway row without exposing 1090 or maritime', () => {
+    const fixture = servicesFixture('uat');
+    assert.deepEqual(fixture.render(apps), ['cotbridge', 'gpscot', 'adsbcot']);
+    assert.deepEqual(fixture.fallback(), ['cotbridge', 'adsbcot']);
+});
+
 test('unknown role data fails closed for sensor rows rather than leaking off-role entries', () => {
     const fixture = servicesFixture('');
     assert.deepEqual(fixture.render(apps), ['cotbridge', 'gpscot']);

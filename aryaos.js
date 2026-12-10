@@ -300,6 +300,7 @@ function importEnrollmentUrl() {
 // the legacy AOS_SERVICES restart contract.
 const SERVICE_CAPS = {
     adsb: ["readsb", "dump1090-fa", "dump978-fa", "adsbcot", "gdlcot"],
+    uat: ["dump978-fa", "adsbcot"],
     ais: ["ais-catcher", "aiscot"],
     acars: ["acarsdec", "acarscot"],
     dji: ["dronecot", "dronecot-dji"],
