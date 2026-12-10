@@ -282,6 +282,17 @@ test("canonical backend prefers canonical keys over aliases", async () => {
     assert.equal(applyBtn.disabled, false);
 });
 
+test("explicit backend preset caps select UAT-only without guessing from units", async () => {
+    const data = canonicalBackend("uat", "air-manned", "air-manned");
+    data.roles["air-manned"].capabilities = "uat";
+    const { run, select, applyBtn } = loadRoleCardModule();
+    await refreshWith(run, data);
+    assert.deepEqual(select.children.map((o) => o.value), ["air", "air-manned", "air-unmanned", "relay"]);
+    assert.match(select.querySelector('[value="air-manned"]').textContent, /UAT/);
+    assert.equal(select.value, "air-manned");
+    assert.equal(applyBtn.disabled, false);
+});
+
 test("a custom mixed-source setup reports air but does not select the air preset", async () => {
     const { run, select, applyBtn, unitsEl } = loadRoleCardModule();
     await refreshWith(run, canonicalBackend("uat ble-rid", "air", ""));

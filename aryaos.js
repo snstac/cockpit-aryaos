@@ -293,6 +293,32 @@ function importEnrollmentUrl() {
 }
 
 /* --- Services card --- */
+// The health collector reports every installed gateway, including disabled
+// gateways outside this unit's configured role. Keep the service table scoped
+// to the literal persisted capabilities, not the role name (which may have
+// changed meaning across backend versions). Do not change the update path or
+// the legacy AOS_SERVICES restart contract.
+const SERVICE_CAPS = {
+    adsb: ["readsb", "dump1090-fa", "dump978-fa", "adsbcot", "gdlcot"],
+    ais: ["ais-catcher", "aiscot"],
+    acars: ["acarsdec", "acarscot"],
+    dji: ["dronecot", "dronecot-dji"],
+    "wifi-rid": ["dronecot-wifi"],
+    "ble-rid": ["dronecot-ble"],
+    rid: ["dronecot-dronescout"],
+    sik: ["sikw00fcot"],
+    sapient: ["sapientcot"],
+};
+const CORE_SERVICES = ["cotbridge", "gpscot", "lincot", "gpsd"];
+
+function visibleService(app) {
+    if (CORE_SERVICES.includes(app)) return true;
+    const raw = roleData && typeof roleData.capabilities === "string"
+        ? roleData.capabilities : (getKey(configText, "ARYAOS_CAPABILITIES") || "");
+    const caps = raw.trim().split(/\s+/).filter(Boolean);
+    return caps.some((cap) => (SERVICE_CAPS[cap === "ds101" ? "rid" : cap] || []).includes(app));
+}
+
 function refreshServices() {
     cockpit.spawn(["/usr/local/sbin/aryaos-health", "--json"], {
         superuser: "try",
@@ -308,7 +334,7 @@ function refreshServices() {
 function renderServiceHealth(apps) {
     const tbody = $("svc-table").querySelector("tbody");
     tbody.innerHTML = "";
-    apps.forEach((item) => {
+    apps.filter((item) => visibleService(item.app)).forEach((item) => {
         const tr = document.createElement("tr");
         const dot = document.createElement("span");
         const health = item.health || {};
@@ -328,7 +354,7 @@ function renderServiceHealth(apps) {
 function refreshServicesFallback() {
     const tbody = $("svc-table").querySelector("tbody");
     tbody.innerHTML = "";
-    serviceList(configText).forEach((u) => {
+    serviceList(configText).filter(visibleService).forEach((u) => {
         const tr = document.createElement("tr");
         const dot = document.createElement("span");
         dot.className = "aos-dot unknown";
@@ -1735,6 +1761,7 @@ setInterval(refreshSafeMode, 15000);
 function renderAntsdrHealth(json) {
     const card = $("card-antsdr"), pill = $("antsdr-pill"), warn = $("antsdr-warn");
     if (!card || !pill || !warn) return;
+    if (!visibleService("dronecot-dji")) { card.hidden = true; return; }
     let d = null;
     try { d = json ? JSON.parse(json) : null; } catch (e) { d = null; }
     if (!d || d.status === "down") { card.hidden = true; return; }  // no AntSDR here

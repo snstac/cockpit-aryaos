@@ -1,0 +1,96 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+
+const root = path.join(__dirname, '..');
+const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
+
+// This tests the shipping declarations, not just a two-name string scan.
+test('public package contains only the site page and its Air-compatible assets', () => {
+    const yaml = read('nfpm.yaml');
+    const paths = [...yaml.matchAll(/^\s+dst: (\/usr\/share\/cockpit\/aryaos\/\S+)$/gm)].map((m) => m[1]);
+    assert.deepEqual(paths.sort(), [
+        'aryaos-basemap.js', 'aryaos.css', 'aryaos.js', 'index.html', 'manifest.json',
+    ].map((name) => '/usr/share/cockpit/aryaos/' + name).sort());
+    const manifest = JSON.parse(read('manifest.json'));
+    assert.deepEqual(manifest.tools || {}, {});
+    for (const name of ['gdlcot', 'sikw00fcot', 'gutcheck', 'acarscot']) {
+        assert.doesNotMatch(JSON.stringify(manifest), new RegExp(name, 'i'));
+        assert.doesNotMatch(read('index.html'), new RegExp(name + '\\.html', 'i'));
+        assert.doesNotMatch(yaml, new RegExp(name + '\\.html', 'i'));
+    }
+});
+
+function servicesFixture(caps) {
+    const source = read('aryaos.js');
+    const start = source.indexOf('/* --- Services card --- */');
+    const end = source.indexOf('/* --- Software updates card --- */');
+    assert.ok(start >= 0 && end > start);
+    const rows = [];
+    const tbody = { set innerHTML(_value) { rows.length = 0; }, appendChild(row) { rows.push(row); } };
+    const document = {
+        createElement(tag) { return { tag, children: [], appendChild(node) { this.children.push(node); }, textContent: '' }; },
+        createTextNode(text) { return { textContent: text }; },
+    };
+    const context = {
+        cockpit: { spawn: () => Promise.resolve('inactive') },
+        $: () => ({ querySelector: () => tbody }),
+        document,
+        roleData: null,
+        configText: `ARYAOS_CAPABILITIES="${caps}"\n`,
+        getKey(text, key) {
+            const match = text.match(new RegExp('^' + key + '="([^"]*)"', 'm'));
+            return match ? match[1] : null;
+        },
+        serviceList: () => ['cotbridge', 'adsbcot', 'aiscot', 'dronecot-dji'],
+    };
+    vm.createContext(context);
+    vm.runInContext(source.slice(start, end), context);
+    return {
+        render(apps) { vm.runInContext(`renderServiceHealth(${JSON.stringify(apps)})`, context); return rows.map((row) => row.children[0].children[1].textContent); },
+        fallback() { vm.runInContext('refreshServicesFallback()', context); return rows.map((row) => row.children[0].children[1].textContent); },
+        setBackendCaps(caps) { context.roleData = { capabilities: caps }; },
+    };
+}
+
+const apps = ['cotbridge', 'gpscot', 'adsbcot', 'aiscot', 'dronecot-dji', 'sikw00fcot', 'gutcheck']
+    .map((app) => ({ app, health: { state: 'disabled' } }));
+
+test('Air service table suppresses unrelated services, including the fallback path', () => {
+    const fixture = servicesFixture('adsb dji rid');
+    assert.deepEqual(fixture.render(apps), ['cotbridge', 'gpscot', 'adsbcot', 'dronecot-dji']);
+    assert.deepEqual(fixture.fallback(), ['cotbridge', 'adsbcot', 'dronecot-dji']);
+});
+
+test('disabled in-role service stays visible, and a non-Air custom cap still filters precisely', () => {
+    const fixture = servicesFixture('ais');
+    assert.deepEqual(fixture.render(apps), ['cotbridge', 'gpscot', 'aiscot']);
+    assert.deepEqual(fixture.fallback(), ['cotbridge', 'aiscot']);
+});
+
+test('unknown role data fails closed for sensor rows rather than leaking off-role entries', () => {
+    const fixture = servicesFixture('');
+    assert.deepEqual(fixture.render(apps), ['cotbridge', 'gpscot']);
+});
+
+test('a freshly applied role overrides the stale config snapshot when rendering services', () => {
+    const fixture = servicesFixture('ais');
+    fixture.setBackendCaps('adsb');
+    assert.deepEqual(fixture.render(apps), ['cotbridge', 'gpscot', 'adsbcot']);
+});
+
+test('AntSDR detail remains hidden when DJI is outside the configured role', () => {
+    const source = read('aryaos.js');
+    const start = source.indexOf('function renderAntsdrHealth(json)');
+    const end = source.indexOf('function refreshAntsdrHealth()', start);
+    assert.ok(start >= 0 && end > start);
+    const card = { hidden: false };
+    const elements = { 'card-antsdr': card, 'antsdr-pill': {}, 'antsdr-warn': {} };
+    const context = { $: (id) => elements[id], visibleService: () => false };
+    vm.createContext(context);
+    vm.runInContext(source.slice(start, end), context);
+    vm.runInContext('renderAntsdrHealth(\'{"status":"ok","antsdr_ip":"fixture","feed_port":52002}\')', context);
+    assert.equal(card.hidden, true);
+});
