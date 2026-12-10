@@ -33,8 +33,6 @@ contents:
     dst: /usr/share/cockpit/aryaos/index.html
   - src: ./manifest.json
     dst: /usr/share/cockpit/aryaos/manifest.json
-  - src: ./acarscot.html
-    dst: /usr/share/cockpit/aryaos/acarscot.html
   - src: ./gdlcot.html
     dst: /usr/share/cockpit/aryaos/gdlcot.html
   - src: ./sikw00fcot.html

@@ -3,7 +3,6 @@
 "use strict";
 
 const GATEWAYS = Object.freeze({
-    acarscot: { label: "ACARS to TAK", config: "/etc/default/acarscot" },
     gdlcot: { label: "TAK to GDL90", config: "/etc/default/gdlcot" },
     sikw00fcot: { label: "SiK telemetry to TAK", config: "/etc/default/sikw00fcot" },
     gutcheck: { label: "GutCheck tactical discovery", config: "/etc/default/gutcheck" },

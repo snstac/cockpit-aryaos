@@ -636,33 +636,14 @@ function refreshNeighbors() {
 /* --- Device role card --- */
 let roleData = null;
 
-// Order and labels the "Device role" dropdown shows, matching how G asked for
-// it: Air first (the combined air picture), then its two components, then
-// the other presets. `aryaos-role list` JSON has no per-role label (only
-// per-capability ones under "caps"), so labels always come from here; which
-// of these *options* actually appear is derived from the JSON's "roles" keys
-// when the backend provides them (see rebuildRoleOptions).
 const ROLE_DEFS = [
-    { role: "air", label: "Air — manned + unmanned (ADS-B/UAT + Remote ID + DJI DroneID)" },
-    { role: "manned", label: "Manned — ADS-B 1090/978 aircraft" },
-    { role: "unmanned", label: "Unmanned — drones (Remote ID + DJI DroneID)" },
-    { role: "maritime", label: "Maritime — AIS vessels" },
-    { role: "cuas", label: "C-UAS — drone detection" },
-    { role: "multi", label: "Multi-sensor (all pipelines)" },
-    { role: "relay", label: "Relay — CoT routing only" },
+    { role: "air", label: "air — at least one manned source and one unmanned source" },
+    { role: "air-manned", label: "air-manned — ADS-B, UAT, or both" },
+    { role: "air-unmanned", label: "air-unmanned — Remote ID, DJI DroneID, or both" },
+    { role: "relay", label: "relay — routing only" },
 ];
 
-// Used only when `aryaos-role list` itself fails (no aryaos-role at all, i.e.
-// an image older than aryaos-overlay 2.2): the five presets that existed
-// before manned/unmanned, with "air"'s original ADS-B-only description --
-// this backend can't be asked whether its "air" also covers DJI DroneID.
-const LEGACY_FALLBACK_DEFS = [
-    { role: "multi", label: "Multi-sensor (all pipelines)" },
-    { role: "air", label: "Air — ADS-B 1090/978 aircraft" },
-    { role: "maritime", label: "Maritime — AIS vessels" },
-    { role: "cuas", label: "C-UAS — drone detection" },
-    { role: "relay", label: "Relay — CoT routing only" },
-];
+const ROLE_UNAVAILABLE = [{ role: "custom", label: "Presets unavailable" }];
 
 // A pre-#302 backend (snstac/aryaos before 2c3363b2) lists roles but has no
 // manned/unmanned presets, and its "air" is the old "adsb rid" union with no
@@ -687,12 +668,14 @@ function legacyAirLabel(data) {
     return "Air — " + parts.join(" + ");
 }
 
-// The defs to show for this backend: ROLE_DEFS as-is when the backend knows
-// the manned preset (#302 and later), else ROLE_DEFS with the legacy Air label.
 function roleDefsFor(data) {
-    if (data && data.roles && data.roles.manned) return ROLE_DEFS;
-    const airLabel = legacyAirLabel(data);
-    return ROLE_DEFS.map((d) => (d.role === "air" ? { role: d.role, label: airLabel } : d));
+    if (!data || !data.roles) return ROLE_UNAVAILABLE;
+    return ROLE_DEFS.map((def) => {
+        if (data.roles[def.role] && (def.role !== "air" || data.roles["air-manned"])) return def;
+        if (def.role === "air") return { role: "air", label: legacyAirLabel(data) };
+        const alias = { "air-manned": "manned", "air-unmanned": "unmanned" }[def.role];
+        return alias ? { role: alias, label: def.label } : def;
+    });
 }
 
 // Order-independent, deduped capability set for exact-match comparisons.
@@ -754,10 +737,12 @@ function selectCurrentRole() {
     let matched = null;
     if (roleData && roleData.roles && roleData.caps) {
         const curNorm = normCapSet(roleData.capabilities);
-        for (const { role } of ROLE_DEFS) {
+        for (const { role } of roleDefsFor(roleData)) {
             const entry = roleData.roles[role];
             if (!entry || !select.querySelector('option[value="' + role + '"]')) continue;
-            const { caps, exact } = capsForRoleUnits(entry.units, roleData.caps);
+            const { caps, exact } = typeof entry.capabilities === "string"
+                ? { caps: entry.capabilities, exact: true }
+                : capsForRoleUnits(entry.units, roleData.caps);
             if (exact && normCapSet(caps) === curNorm) {
                 matched = role;
                 break;
@@ -770,7 +755,7 @@ function selectCurrentRole() {
     } else if (roleData) {
         const opt = document.createElement("option");
         opt.value = "custom";
-        opt.textContent = "Custom (" + (roleData.capabilities || "none") + ")";
+        opt.textContent = "Custom";
         select.insertBefore(opt, select.firstChild);
         select.value = "custom";
     }
@@ -785,8 +770,11 @@ function renderRoleUnits() {
     const el = $("role-units");
     const role = $("role-select").value;
     if (role === "custom") {
-        el.textContent = "Current capabilities (" + (roleData && roleData.capabilities ? roleData.capabilities : "none")
-            + ") don't match any preset below. Pick one and Apply to switch to it.";
+        const current = roleData && roleData.current;
+        const airRole = roleData && typeof roleData.current_preset === "string"
+            && ["air", "air-manned", "air-unmanned"].includes(current);
+        el.textContent = (airRole ? "Current device role: " + current + ". " : "")
+            + "The configured sources do not match a preset. To switch, select a preset. Then select Apply role.";
         return;
     }
     if (!roleData || !roleData.roles || !roleData.roles[role]) {
@@ -810,7 +798,7 @@ function refreshRole() {
         })
         .catch(() => {
             roleData = null;
-            rebuildRoleOptions(LEGACY_FALLBACK_DEFS, null);
+            rebuildRoleOptions(ROLE_UNAVAILABLE, null);
             updateApplyEnabled();
             $("role-units").textContent = "Role helper unavailable (needs aryaos-overlay >= 2.2).";
         });
@@ -820,7 +808,8 @@ function applyRole() {
     const el = $("role-status");
     const role = $("role-select").value;
     if (role === "custom") return; // synthetic entry, not a real aryaos-role role
-    if (!window.confirm("Apply role '" + role + "'? Sensor services outside this role stop and are disabled at boot."))
+    const label = { manned: "air-manned", unmanned: "air-unmanned" }[role] || role;
+    if (!window.confirm("Apply the '" + label + "' preset? Sensor services outside this preset stop and do not start at boot."))
         return;
     const btn = $("btn-role-apply");
     btn.disabled = true;

@@ -114,7 +114,7 @@ test("every generic gateway page uses the fixed allowlist", () => {
     const root = path.join(__dirname, "..");
     const source = fs.readFileSync(path.join(root, "gateway.js"), "utf8");
     const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
-    const expected = ["acarscot", "gdlcot", "sikw00fcot", "gutcheck"];
+    const expected = ["gdlcot", "sikw00fcot", "gutcheck"];
 
     assert.deepEqual(Object.keys(manifest.tools), expected);
     for (const service of expected) {

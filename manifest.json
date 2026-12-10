@@ -13,10 +13,6 @@
     }
   },
   "tools": {
-    "acarscot": {
-      "label": "ACARS (ACARSCOT)",
-      "path": "acarscot.html"
-    },
     "gdlcot": {
       "label": "EFB Traffic (GDL90)",
       "path": "gdlcot.html"

@@ -120,27 +120,15 @@ SPDX-License-Identifier: Apache-2.0
 
     <section class="aos-card" id="card-role">
       <h2>Device role</h2>
-      <p class="aos-hint">Choose which sensor pipelines run on this unit. The CoT core (COTBridge,
-        LINCOT, GPSCOT, gpsd) always runs; the role enables its sensor services at boot and stops
-        the rest.</p>
-      <label>Role
-        <select id="role-select">
-          <option value="air">Air — manned + unmanned (ADS-B/UAT + Remote ID + DJI DroneID)</option>
-          <option value="manned">Manned — ADS-B 1090/978 aircraft</option>
-          <option value="unmanned">Unmanned — drones (Remote ID + DJI DroneID)</option>
-          <option value="maritime">Maritime — AIS vessels</option>
-          <option value="cuas">C-UAS — drone detection</option>
-          <option value="multi">Multi-sensor (all pipelines)</option>
-          <option value="relay">Relay — CoT routing only</option>
-        </select>
+      <p class="aos-hint">The device role describes the configured sources. It does not show
+        whether they receive data. To change the configured sources, apply a preset.</p>
+      <label>Preset
+        <select id="role-select"><option value="custom">Loading presets…</option></select>
       </label>
-      <!-- JS rebuilds these options from `aryaos-role list` JSON once it loads:
-           hiding manned/unmanned on a backend that predates them, and adding a
-           synthetic "Custom (<caps>)" entry when the current ARYAOS_CAPABILITIES
-           doesn't exactly equal any preset (never silently re-mapped onto one). -->
+      <!-- The helper reports which presets this image supports. -->
       <div id="role-units" class="aos-hint"></div>
       <div class="aos-actions-inline">
-        <button class="aos-btn aos-primary" id="btn-role-apply">Apply role</button>
+        <button class="aos-btn aos-primary" id="btn-role-apply" disabled>Apply role</button>
       </div>
       <span id="role-status" class="aos-status"></span>
     </section>
