@@ -1215,7 +1215,7 @@ function wireZeroize(hostname) {
     input.addEventListener("input", () => { btn.disabled = input.value !== phrase; });
     btn.addEventListener("click", () => {
         if (input.value !== phrase) return;
-        if (!window.confirm("ZEROIZE " + hostname + "? This destroys all keys, credentials, and data, then reboots."))
+        if (!window.confirm("ZEROIZE " + hostname + "? You cannot undo Zeroize. Zeroize attempts to delete selected files and credentials and clear device identity. It requests a restart for first-boot setup. Zeroize does not guarantee secure erasure. Flash media can retain old data. Data and credentials can remain even with the default settings. Do not rely on Zeroize alone before the media leaves your control. If you keep saved networks, saved passwords can remain. A failed request to keep networks can leave that option set for a later Zeroize service run in the same boot. Saved connections and the hotspot password can remain even if you leave the checkbox clear."))
             return;
         const el = $("zeroize-status");
         btn.disabled = true;
@@ -1224,7 +1224,7 @@ function wireZeroize(hostname) {
             : Promise.resolve();
         pre.then(() => cockpit.spawn(["systemctl", "start", "--no-block", "aryaos-zeroize.service"],
             { superuser: "require", err: "message" }))
-            .then(() => setStatus(el, "Zeroize started — the device is sanitizing and will reboot.", true))
+            .then(() => setStatus(el, "Zeroize start request accepted. This does not confirm completion.", true))
             .catch((ex) => { btn.disabled = false; setStatus(el, "Failed: " + (ex.message || ex), false); });
     });
 }
