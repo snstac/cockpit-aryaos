@@ -55,6 +55,29 @@ function servicesFixture(caps) {
     };
 }
 
+test('stock service inventory contains only Air and core gateways while explicit old values stay intact', () => {
+    const source = read('aryaos.js');
+    const context = {};
+    vm.createContext(context);
+    vm.runInContext(source.slice(source.indexOf('const DEFAULT_SERVICES ='), source.indexOf('const $ =')), context);
+    vm.runInContext(source.slice(source.indexOf('function getKey('), source.indexOf('/* --- Config card --- */')), context);
+    const stock = [...vm.runInContext('serviceList("")', context)];
+    assert.deepEqual(stock, ['cotbridge', 'adsbcot', 'dronecot', 'lincot', 'readsb']);
+    const legacy = 'AOS_SERVICES="cotbridge aiscot adsbcot ais-catcher"\n';
+    assert.deepEqual([...vm.runInContext(`serviceList(${JSON.stringify(legacy)})`, context)],
+        ['cotbridge', 'aiscot', 'adsbcot', 'ais-catcher']);
+});
+
+test('legacy neighbor role data renders only public Air labels', () => {
+    const source = read('aryaos.js');
+    const context = {};
+    vm.createContext(context);
+    vm.runInContext(source.slice(source.indexOf('function truthy('), source.indexOf('function healthText(')), context);
+    assert.equal(vm.runInContext('roleText({ais: true})', context), 'base');
+    assert.equal(vm.runInContext('roleText({adsb: true, ais: "1", uas: true})', context), 'ADS-B / UAS');
+    assert.equal(vm.runInContext('roleText({adsb: true, uas: true})', context), 'ADS-B / UAS');
+});
+
 const apps = ['cotbridge', 'gpscot', 'adsbcot', 'aiscot', 'dronecot-dji', 'sikw00fcot', 'gutcheck']
     .map((app) => ({ app, health: { state: 'disabled' } }));
 

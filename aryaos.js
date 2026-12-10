@@ -14,7 +14,7 @@ const TLS_DIR = "/etc/aryaos/tls";
 const TLS_GROUP = "tak-certs";
 // Gateways shown in the services card and restarted on save. AOS_SERVICES in
 // the site config wins when set.
-const DEFAULT_SERVICES = ["cotbridge", "adsbcot", "aiscot", "dronecot", "lincot", "readsb", "ais-catcher"];
+const DEFAULT_SERVICES = ["cotbridge", "adsbcot", "dronecot", "lincot", "readsb"];
 
 const $ = (id) => document.getElementById(id);
 const configFile = cockpit.file(CONFIG_PATH, { superuser: "try" });
@@ -563,7 +563,6 @@ function fmtNum(value, digits) {
 function roleText(roles) {
     const out = [];
     if (truthy(roles && roles.adsb)) out.push("ADS-B");
-    if (truthy(roles && roles.ais)) out.push("AIS");
     if (truthy(roles && roles.uas)) out.push("UAS");
     return out.length ? out.join(" / ") : "base";
 }
