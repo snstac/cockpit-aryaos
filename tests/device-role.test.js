@@ -75,6 +75,8 @@ function loadRoleCardModule() {
 
     const context = {
         $: (id) => elements.get(id),
+        refreshServices: () => { context.servicesRefreshed = (context.servicesRefreshed || 0) + 1; },
+        refreshAntsdrHealth: () => { context.antsdrRefreshed = (context.antsdrRefreshed || 0) + 1; },
         document: {
             createElement: (tag) => {
                 assert.equal(tag, "option");
@@ -278,6 +280,24 @@ test("canonical backend prefers canonical keys over aliases", async () => {
     await refreshWith(run, canonicalBackend("adsb", "air-manned", "air-manned"));
     assert.deepEqual(select.children.map((o) => o.value), ["air", "air-manned", "air-unmanned", "relay"]);
     assert.equal(select.children[0].textContent, "air — at least one manned source and one unmanned source");
+    assert.equal(select.value, "air-manned");
+    assert.equal(applyBtn.disabled, false);
+});
+
+test("role refresh redraws off-role health and AntSDR details after reading new caps", async () => {
+    const { run } = loadRoleCardModule();
+    await refreshWith(run, canonicalBackend("adsb", "air-manned", "air-manned"));
+    assert.equal(run("servicesRefreshed"), 1);
+    assert.equal(run("antsdrRefreshed"), 1);
+});
+
+test("explicit backend preset caps select UAT-only without guessing from units", async () => {
+    const data = canonicalBackend("uat", "air-manned", "air-manned");
+    data.roles["air-manned"].capabilities = "uat";
+    const { run, select, applyBtn } = loadRoleCardModule();
+    await refreshWith(run, data);
+    assert.deepEqual(select.children.map((o) => o.value), ["air", "air-manned", "air-unmanned", "relay"]);
+    assert.match(select.querySelector('[value="air-manned"]').textContent, /UAT/);
     assert.equal(select.value, "air-manned");
     assert.equal(applyBtn.disabled, false);
 });

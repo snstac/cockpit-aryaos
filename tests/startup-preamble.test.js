@@ -110,18 +110,8 @@ test("site status uses the complete AryaOS health collector with a legacy fallba
     assert.match(source, /health\.state \|\| "unknown"/);
 });
 
-test("every generic gateway page uses the fixed allowlist", () => {
+test("public manifest has no generic gateway routes", () => {
     const root = path.join(__dirname, "..");
-    const source = fs.readFileSync(path.join(root, "gateway.js"), "utf8");
     const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
-    const expected = ["gdlcot", "sikw00fcot", "gutcheck"];
-
-    assert.deepEqual(Object.keys(manifest.tools), expected);
-    for (const service of expected) {
-        assert.match(source, new RegExp(service + ": \\{"));
-        assert.equal(manifest.tools[service].path, service + ".html");
-        const html = fs.readFileSync(path.join(root, service + ".html"), "utf8");
-        assert.match(html, new RegExp(`data-gateway="${service}"`));
-    }
-    assert.match(source, /const gateway = GATEWAYS\[requested\]/);
+    assert.deepEqual(manifest.tools || {}, {});
 });

@@ -12,8 +12,8 @@ DHCP-less Ethernet **MANET fallback (IPv4LL)** setting; DHCP remains preferred a
 the change waits for the next Ethernet activation so the current admin session is
 never deliberately disconnected.
 
-The package also adds focused management pages for GDL90, SiK telemetry,
-and GutCheck. Each page provides service controls, state, configuration paths, and logs.
+This package installs the AryaOS Site page only. Non-Air gateway management
+pages are not part of the public Cockpit package.
 
 ## Install
 
