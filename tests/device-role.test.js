@@ -95,25 +95,23 @@ function newBackendRoleData(capabilities, current) {
     const caps = {
         adsb: { label: "ADS-B / UAT", units: ["readsb", "dump978-fa", "adsbcot", "gdlcot"] },
         ais: { label: "AIS", units: ["ais-catcher", "aiscot"] },
-        acars: { label: "ACARS", units: ["acarsdec", "acarscot"] },
         dji: { label: "DJI DroneID", units: ["dronecot-dji"] },
         "wifi-rid": { label: "Wi-Fi Remote ID", units: ["dronecot-wifi"] },
         "ble-rid": { label: "Bluetooth Remote ID", units: ["dronecot-ble"] },
         rid: { label: "Remote ID receiver", units: ["dronecot-dronescout"] },
         sik: { label: "SiK Telemetry", units: ["sikw00fcot"] },
-        sapient: { label: "SAPIENT C-UAS", units: ["sapientcot"] },
     };
     return {
         capabilities,
         current,
         caps,
         roles: {
-            multi: { units: [...caps.adsb.units, ...caps.ais.units, ...caps.dji.units, ...caps.rid.units, ...caps.sik.units, ...caps.sapient.units] },
+            multi: { units: [...caps.adsb.units, ...caps.ais.units, ...caps.dji.units, ...caps.rid.units, ...caps.sik.units] },
             air: { units: [...caps.adsb.units, ...caps.dji.units, ...caps.rid.units] },
             manned: { units: [...caps.adsb.units] },
             unmanned: { units: [...caps.dji.units, ...caps.rid.units] },
             maritime: { units: [...caps.ais.units] },
-            cuas: { units: [...caps.dji.units, ...caps.rid.units, ...caps.sik.units, ...caps.sapient.units] },
+            cuas: { units: [...caps.dji.units, ...caps.rid.units, ...caps.sik.units] },
             relay: { units: [] },
         },
     };
@@ -128,34 +126,34 @@ function oldBackendRoleData(capabilities, current) {
         dji: { label: "DJI DroneID", units: ["dronecot-dji"] },
         rid: { label: "Remote ID receiver", units: ["dronecot-dronescout"] },
         sik: { label: "SiK Telemetry", units: ["sikw00fcot"] },
-        sapient: { label: "SAPIENT C-UAS", units: ["sapientcot"] },
     };
     return {
         capabilities,
         current,
         caps,
         roles: {
-            multi: { units: [...caps.adsb.units, ...caps.ais.units, ...caps.dji.units, ...caps.rid.units, ...caps.sik.units, ...caps.sapient.units] },
+            multi: { units: [...caps.adsb.units, ...caps.ais.units, ...caps.dji.units, ...caps.rid.units, ...caps.sik.units] },
             air: { units: [...caps.adsb.units, ...caps.rid.units] },
             maritime: { units: [...caps.ais.units] },
-            cuas: { units: [...caps.dji.units, ...caps.rid.units, ...caps.sik.units, ...caps.sapient.units] },
+            cuas: { units: [...caps.dji.units, ...caps.rid.units, ...caps.sik.units] },
             relay: { units: [] },
         },
     };
 }
 
-test("role card lists Air/Manned/Unmanned before the legacy presets, in G's order", () => {
+test("role card offers only public presets while retaining old backend tokens", () => {
     const { run, select } = loadRoleCardModule();
     run(`roleData = ${JSON.stringify(newBackendRoleData("adsb dji rid", "air"))};
-         rebuildRoleOptions(ROLE_DEFS, new Set(Object.keys(roleData.roles)));`);
-    assert.deepEqual(select.children.map((o) => o.value), ["air", "manned", "unmanned", "maritime", "cuas", "multi", "relay"]);
-    assert.equal(select.children[0].textContent, "Air — manned + unmanned (ADS-B/UAT + Remote ID + DJI DroneID)");
+         rebuildRoleOptions(roleDefsFor(roleData), new Set(Object.keys(roleData.roles)));`);
+    assert.deepEqual(select.children.map((o) => o.value), ["air", "manned", "unmanned", "relay"]);
+    assert.equal(select.children[0].textContent, "Air — ADS-B 1090/978 aircraft + Remote ID + DJI DroneID");
+    assert.equal(select.children[1].textContent, "air-manned — ADS-B, UAT, or both");
 });
 
 test("current air (adsb dji rid) preselects the Air preset and leaves Apply enabled", () => {
     const { run, select, applyBtn } = loadRoleCardModule();
     run(`roleData = ${JSON.stringify(newBackendRoleData("adsb dji rid", "air"))};
-         rebuildRoleOptions(ROLE_DEFS, new Set(Object.keys(roleData.roles)));
+         rebuildRoleOptions(roleDefsFor(roleData), new Set(Object.keys(roleData.roles)));
          selectCurrentRole();`);
     assert.equal(select.value, "air");
     assert.equal(applyBtn.disabled, false);
@@ -166,24 +164,24 @@ test("a box stuck on legacy air (adsb rid) after #302 shows Custom, not Air, and
     // ARYAOS_ROLE was persisted as "air" before the backend redefined air's
     // capabilities; ARYAOS_CAPABILITIES is still the pre-#302 "adsb rid".
     run(`roleData = ${JSON.stringify(newBackendRoleData("adsb rid", "air"))};
-         rebuildRoleOptions(ROLE_DEFS, new Set(Object.keys(roleData.roles)));
+         rebuildRoleOptions(roleDefsFor(roleData), new Set(Object.keys(roleData.roles)));
          selectCurrentRole();`);
     assert.equal(select.value, "custom", "must not silently preselect Air for a non-matching capability set");
-    assert.equal(select.querySelector('[value="custom"]').textContent, "Custom (adsb rid)");
+    assert.equal(select.querySelector('[value="custom"]').textContent, "Custom");
     assert.equal(applyBtn.disabled, true, "Apply must be disabled so nothing re-applies without a deliberate choice");
 
     run("renderRoleUnits();");
-    assert.match(unitsEl.textContent, /adsb rid/);
+    assert.match(unitsEl.textContent, /do not match a preset/);
 });
 
 test("an old backend without manned/unmanned presets gets those options hidden, not disabled", () => {
     const { run, select } = loadRoleCardModule();
     run(`roleData = ${JSON.stringify(oldBackendRoleData("adsb rid", "air"))};
-         rebuildRoleOptions(ROLE_DEFS, new Set(Object.keys(roleData.roles)));`);
+         rebuildRoleOptions(roleDefsFor(roleData), new Set(Object.keys(roleData.roles)));`);
     const values = select.children.map((o) => o.value);
     assert.ok(!values.includes("manned"));
     assert.ok(!values.includes("unmanned"));
-    assert.deepEqual(values, ["air", "maritime", "cuas", "multi", "relay"]);
+    assert.deepEqual(values, ["air", "relay"]);
 
     // And the still-matching legacy "air" (adsb rid) preset is correctly
     // preselected on this older backend -- only the new-backend definition
@@ -202,11 +200,12 @@ test("capsForRoleUnits recovers unmanned's capability set (dji + rid) from its u
     assert.equal(result.exact, true);
 });
 
-test("when aryaos-role list fails entirely, the dropdown degrades to the five legacy presets", () => {
-    const { run, select } = loadRoleCardModule();
-    run("rebuildRoleOptions(LEGACY_FALLBACK_DEFS, null);");
-    assert.deepEqual(select.children.map((o) => o.value), ["multi", "air", "maritime", "cuas", "relay"]);
-    assert.equal(select.querySelector('[value="air"]').textContent, "Air — ADS-B 1090/978 aircraft");
+test("when aryaos-role list fails, Apply remains disabled", async () => {
+    const { run, select, applyBtn } = loadRoleCardModule();
+    run(`var cockpit = {spawn: () => Promise.reject(new Error("no helper"))}; refreshRole();`);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(select.children.map((o) => o.value), ["custom"]);
+    assert.equal(applyBtn.disabled, true);
 });
 
 test("applyRole() is a no-op for the synthetic custom entry", () => {
@@ -227,11 +226,11 @@ async function refreshWith(run, payload) {
     await new Promise((resolve) => setImmediate(resolve));
 }
 
-test("refreshRole on a #302+ backend keeps the combined Air label (it does run DJI)", async () => {
+test("refreshRole on the earlier combined preset lists its actual sources", async () => {
     const { run, select } = loadRoleCardModule();
     await refreshWith(run, newBackendRoleData("adsb dji rid", "air"));
     assert.equal(select.querySelector('[value="air"]').textContent,
-        "Air — manned + unmanned (ADS-B/UAT + Remote ID + DJI DroneID)");
+        "Air — ADS-B 1090/978 aircraft + Remote ID + DJI DroneID");
     assert.equal(select.value, "air");
 });
 
@@ -241,12 +240,12 @@ test("refreshRole on a pre-#302 backend (no manned role) shows a legacy Air labe
     const air = select.querySelector('[value="air"]');
     assert.equal(air.textContent, "Air — ADS-B 1090/978 aircraft + Remote ID");
     assert.doesNotMatch(air.textContent, /DJI|DroneID|manned/);
-    assert.deepEqual(select.children.map((o) => o.value), ["air", "maritime", "cuas", "multi", "relay"]);
+    assert.deepEqual(select.children.map((o) => o.value), ["air", "relay"]);
     assert.equal(select.value, "air");
     assert.equal(applyBtn.disabled, false);
     // The shared ROLE_DEFS table itself is untouched for the next refresh.
     assert.equal(run('ROLE_DEFS.find((d) => d.role === "air").label'),
-        "Air — manned + unmanned (ADS-B/UAT + Remote ID + DJI DroneID)");
+        "air — at least one manned source and one unmanned source");
 });
 
 test("legacy Air label falls back to ADS-B only when the old air entry can't be recovered exactly", () => {
@@ -262,4 +261,31 @@ test("legacy Air label on an ADS-B-only old air preset names ADS-B only", () => 
     const data = oldBackendRoleData("adsb", "air");
     data.roles.air.units = [...data.caps.adsb.units];
     assert.equal(run(`legacyAirLabel(${JSON.stringify(data)})`), "Air — ADS-B 1090/978 aircraft");
+});
+
+function canonicalBackend(capabilities, current, current_preset) {
+    const data = newBackendRoleData(capabilities, current);
+    data.current_preset = current_preset;
+    data.roles.air.capabilities = "adsb dji rid";
+    data.roles["air-manned"] = { ...data.roles.manned, capabilities: "adsb" };
+    data.roles["air-unmanned"] = { ...data.roles.unmanned, capabilities: "dji rid" };
+    data.roles.relay.capabilities = "";
+    return data;
+}
+
+test("canonical backend prefers canonical keys over aliases", async () => {
+    const { run, select, applyBtn } = loadRoleCardModule();
+    await refreshWith(run, canonicalBackend("adsb", "air-manned", "air-manned"));
+    assert.deepEqual(select.children.map((o) => o.value), ["air", "air-manned", "air-unmanned", "relay"]);
+    assert.equal(select.children[0].textContent, "air — at least one manned source and one unmanned source");
+    assert.equal(select.value, "air-manned");
+    assert.equal(applyBtn.disabled, false);
+});
+
+test("a custom mixed-source setup reports air but does not select the air preset", async () => {
+    const { run, select, applyBtn, unitsEl } = loadRoleCardModule();
+    await refreshWith(run, canonicalBackend("uat ble-rid", "air", ""));
+    assert.equal(select.value, "custom");
+    assert.equal(applyBtn.disabled, true);
+    assert.match(unitsEl.textContent, /^Current device role: air\./);
 });
