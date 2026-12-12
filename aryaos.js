@@ -306,7 +306,7 @@ const SERVICE_CAPS = {
     "ble-rid": ["dronecot-ble"],
     rid: ["dronecot-dronescout"],
 };
-const CORE_SERVICES = ["cotbridge", "gpscot", "lincot", "gpsd"];
+const CORE_SERVICES = ["cotbridge", "lincot", "gpsd"];
 
 function visibleService(app) {
     if (CORE_SERVICES.includes(app)) return true;
