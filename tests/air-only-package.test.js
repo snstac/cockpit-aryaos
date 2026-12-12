@@ -44,7 +44,7 @@ function servicesFixture(caps) {
             const match = text.match(new RegExp('^' + key + '="([^"]*)"', 'm'));
             return match ? match[1] : null;
         },
-        serviceList: () => ['cotbridge', 'adsbcot', 'aiscot', 'dronecot-dji'],
+        serviceList: () => ['cotbridge', 'gpscot', 'lincot', 'gpsd', 'adsbcot', 'aiscot', 'dronecot-dji'],
     };
     vm.createContext(context);
     vm.runInContext(source.slice(start, end), context);
@@ -78,43 +78,43 @@ test('legacy neighbor role data renders only public Air labels', () => {
     assert.equal(vm.runInContext('roleText({adsb: true, uas: true})', context), 'ADS-B / UAS');
 });
 
-const apps = ['cotbridge', 'gpscot', 'adsbcot', 'aiscot', 'dronecot-dji', 'sikw00fcot', 'gutcheck']
+const apps = ['cotbridge', 'gpscot', 'lincot', 'gpsd', 'adsbcot', 'aiscot', 'dronecot-dji', 'sikw00fcot', 'gutcheck']
     .map((app) => ({ app, health: { state: 'disabled' } }));
 
 test('Air service table suppresses unrelated services, including the fallback path', () => {
     const fixture = servicesFixture('adsb dji rid');
-    assert.deepEqual(fixture.render(apps), ['cotbridge', 'gpscot', 'adsbcot', 'dronecot-dji']);
-    assert.deepEqual(fixture.fallback(), ['cotbridge', 'adsbcot', 'dronecot-dji']);
+    assert.deepEqual(fixture.render(apps), ['cotbridge', 'lincot', 'gpsd', 'adsbcot', 'dronecot-dji']);
+    assert.deepEqual(fixture.fallback(), ['cotbridge', 'lincot', 'gpsd', 'adsbcot', 'dronecot-dji']);
 });
 
 test('disabled in-role service stays visible, and a non-Air custom cap still filters precisely', () => {
     const fixture = servicesFixture('wifi-rid');
     const customApps = [...apps, { app: 'dronecot-wifi', health: { state: 'disabled' } }];
-    assert.deepEqual(fixture.render(customApps), ['cotbridge', 'gpscot', 'dronecot-wifi']);
-    assert.deepEqual(fixture.fallback(), ['cotbridge']);
+    assert.deepEqual(fixture.render(customApps), ['cotbridge', 'lincot', 'gpsd', 'dronecot-wifi']);
+    assert.deepEqual(fixture.fallback(), ['cotbridge', 'lincot', 'gpsd']);
 });
 
 test('out-of-scope capabilities cannot expose unrelated stock rows', () => {
     const fixture = servicesFixture('ais acars sik sapient');
-    assert.deepEqual(fixture.render(apps), ['cotbridge', 'gpscot']);
-    assert.deepEqual(fixture.fallback(), ['cotbridge']);
+    assert.deepEqual(fixture.render(apps), ['cotbridge', 'lincot', 'gpsd']);
+    assert.deepEqual(fixture.fallback(), ['cotbridge', 'lincot', 'gpsd']);
 });
 
 test('a UAT-only capability keeps its gateway row without exposing 1090 or maritime', () => {
     const fixture = servicesFixture('uat');
-    assert.deepEqual(fixture.render(apps), ['cotbridge', 'gpscot', 'adsbcot']);
-    assert.deepEqual(fixture.fallback(), ['cotbridge', 'adsbcot']);
+    assert.deepEqual(fixture.render(apps), ['cotbridge', 'lincot', 'gpsd', 'adsbcot']);
+    assert.deepEqual(fixture.fallback(), ['cotbridge', 'lincot', 'gpsd', 'adsbcot']);
 });
 
 test('unknown role data fails closed for sensor rows rather than leaking off-role entries', () => {
     const fixture = servicesFixture('');
-    assert.deepEqual(fixture.render(apps), ['cotbridge', 'gpscot']);
+    assert.deepEqual(fixture.render(apps), ['cotbridge', 'lincot', 'gpsd']);
 });
 
 test('a freshly applied role overrides the stale config snapshot when rendering services', () => {
     const fixture = servicesFixture('ais');
     fixture.setBackendCaps('adsb');
-    assert.deepEqual(fixture.render(apps), ['cotbridge', 'gpscot', 'adsbcot']);
+    assert.deepEqual(fixture.render(apps), ['cotbridge', 'lincot', 'gpsd', 'adsbcot']);
 });
 
 test('AntSDR detail remains hidden when DJI is outside the configured role', () => {
