@@ -29,5 +29,9 @@ contents:
     dst: /usr/share/cockpit/aryaos/aryaos-basemap.js
   - src: ./index.html
     dst: /usr/share/cockpit/aryaos/index.html
+  - src: ./node-red.html
+    dst: /usr/share/cockpit/aryaos/node-red.html
+  - src: ./node-red.js
+    dst: /usr/share/cockpit/aryaos/node-red.js
   - src: ./manifest.json
     dst: /usr/share/cockpit/aryaos/manifest.json

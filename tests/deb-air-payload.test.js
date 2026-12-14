@@ -10,7 +10,7 @@ const excluded = /(?<![\w-])ais(?![\w-])|ais[-_ ]?catcher|aiscot|maritime|aprs|d
 const missing = ['nfpm', 'dpkg-deb'].filter((command) =>
     spawnSync(command, ['--version']).error?.code === 'ENOENT');
 
-test('built Debian package payload contains only public Air assets', {
+test('built Debian package payload contains only public Air assets and Node-RED controls', {
     skip: missing.length ? `Missing package tools: ${missing.join(', ')}` : false,
 }, (t) => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-air-'));
@@ -40,5 +40,6 @@ test('built Debian package payload contains only public Air assets', {
     }
     walk(payload);
     assert.deepEqual(files.sort(), ['aryaos-basemap.js', 'aryaos.css', 'aryaos.js',
-        'index.html', 'manifest.json'].map((name) => path.join(dir, name)).sort());
+        'index.html', 'manifest.json', 'node-red.html', 'node-red.js']
+        .map((name) => path.join(dir, name)).sort());
 });
