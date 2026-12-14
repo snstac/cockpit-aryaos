@@ -307,8 +307,11 @@ const SERVICE_CAPS = {
     rid: ["dronecot-dronescout"],
 };
 const CORE_SERVICES = ["cotbridge", "gutcheck", "gpsd"];
+let positionServices = new Set();
 
 function visibleService(app) {
+    // Mixed-version pages must show the publisher the running backend reports.
+    if (app === "lincot") return positionServices.has("lincot") && !positionServices.has("gutcheck");
     if (CORE_SERVICES.includes(app)) return true;
     const raw = roleData && typeof roleData.capabilities === "string"
         ? roleData.capabilities : (getKey(configText, "ARYAOS_CAPABILITIES") || "");
@@ -329,6 +332,7 @@ function refreshServices() {
 }
 
 function renderServiceHealth(apps) {
+    positionServices = new Set(apps.map((item) => item.app));
     const tbody = $("svc-table").querySelector("tbody");
     tbody.innerHTML = "";
     apps.filter((item) => visibleService(item.app)).forEach((item) => {
@@ -349,9 +353,11 @@ function renderServiceHealth(apps) {
 }
 
 function refreshServicesFallback() {
+    const units = serviceList(configText);
+    positionServices = new Set(units);
     const tbody = $("svc-table").querySelector("tbody");
     tbody.innerHTML = "";
-    serviceList(configText).filter(visibleService).forEach((u) => {
+    units.filter(visibleService).forEach((u) => {
         const tr = document.createElement("tr");
         const dot = document.createElement("span");
         dot.className = "aos-dot unknown";

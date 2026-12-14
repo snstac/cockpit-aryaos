@@ -23,7 +23,7 @@ test('public package contains only the site page and its Air-compatible assets',
     }
 });
 
-function servicesFixture(caps) {
+function servicesFixture(caps, fallbackUnits = ['cotbridge', 'gpscot', 'gutcheck', 'gpsd', 'adsbcot', 'aiscot', 'dronecot-dji']) {
     const source = read('aryaos.js');
     const start = source.indexOf('/* --- Services card --- */');
     const end = source.indexOf('/* --- Software updates card --- */');
@@ -44,7 +44,7 @@ function servicesFixture(caps) {
             const match = text.match(new RegExp('^' + key + '="([^"]*)"', 'm'));
             return match ? match[1] : null;
         },
-        serviceList: () => ['cotbridge', 'gpscot', 'gutcheck', 'gpsd', 'adsbcot', 'aiscot', 'dronecot-dji'],
+        serviceList: () => fallbackUnits,
     };
     vm.createContext(context);
     vm.runInContext(source.slice(start, end), context);
@@ -115,6 +115,23 @@ test('a freshly applied role overrides the stale config snapshot when rendering 
     const fixture = servicesFixture('ais');
     fixture.setBackendCaps('adsb');
     assert.deepEqual(fixture.render(apps), ['cotbridge', 'gutcheck', 'gpsd', 'adsbcot']);
+});
+
+test('older backend keeps LINCOT visible in health and fallback views', () => {
+    const older = apps.filter((item) => item.app !== 'gutcheck');
+    const fixture = servicesFixture('adsb', ['cotbridge', 'gpscot', 'lincot', 'gpsd', 'adsbcot']);
+    assert.deepEqual(fixture.render(older), ['cotbridge', 'gpsd', 'adsbcot', 'lincot']);
+    assert.deepEqual(fixture.fallback(), ['cotbridge', 'lincot', 'gpsd', 'adsbcot']);
+});
+
+test('new backend does not show stale LINCOT beside GutCheck', () => {
+    const fixture = servicesFixture('adsb');
+    assert.deepEqual(fixture.render(apps), ['cotbridge', 'gutcheck', 'gpsd', 'adsbcot']);
+});
+
+test('unknown fallback inventory does not invent a position publisher', () => {
+    const fixture = servicesFixture('adsb', ['cotbridge', 'gpsd', 'adsbcot']);
+    assert.deepEqual(fixture.fallback(), ['cotbridge', 'gpsd', 'adsbcot']);
 });
 
 test('AntSDR detail remains hidden when DJI is outside the configured role', () => {
