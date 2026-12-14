@@ -142,7 +142,7 @@ async function enableFailureNote(wasEnabled) {
     // operator who can see the full picture should decide whether to turn it
     // back off, and only through an explicit action of their own.
     return 'Cockpit reads Node-RED as enabled at boot now. ' +
-        'If you did not intend this state, open Cockpit Services and disable it there.';
+        'If you did not intend this state, disable Node-RED at boot in Cockpit Services.';
 }
 
 async function change(action) {
@@ -191,7 +191,9 @@ async function change(action) {
             const note = await enableFailureNote(wasEnabled);
             result.textContent = `Cockpit saved the password. Cockpit could not complete the request to enable and start Node-RED: ${detail}. ${note}`;
         } else if (action !== 'disable' && !saved) {
-            result.textContent = `Cockpit could not save the Node-RED password: ${detail}. Cockpit did not send the enable-and-start request.`;
+            result.textContent = action === 'save'
+                ? `Cockpit could not save the Node-RED password: ${detail}.`
+                : `Cockpit could not save the Node-RED password: ${detail}. Cockpit did not send the enable-and-start request.`;
         } else {
             result.textContent = `Could not complete the request: ${detail}`;
         }

@@ -126,6 +126,18 @@ test('refusal before save: helper denial never attempts enable and never claims 
     assert.equal(f.els.password.value, '');
 });
 
+test('password-only Save failure reports only the password failure, never an enable request', async () => {
+    const f = fixture(unit('inactive', 'disabled'));
+    await tick();
+    f.control.helperError = 'polkit: not authorized';
+    f.fill();
+    await f.els.save.click();
+    assert.equal(f.els.result.textContent,
+        'Cockpit could not save the Node-RED password: polkit: not authorized.');
+    assert.doesNotMatch(f.els.result.textContent, /enable|start request/i);
+    assert.ok(!f.calls.some((c) => c.argv?.[1] === 'enable'));
+});
+
 // R4 (ARYA-UI-06-FIX re-review finding, ARYA-R4): matching disabled reads do
 // not prove no intervening link change, even a self-caused one — see the
 // R4 section further below. This test's old literal expectation ("Boot
@@ -185,7 +197,7 @@ test('R3 — start failure after unit-file change: the now-enabled state is repo
     assert.match(f.els.result.textContent, /Cockpit saved the password\. Cockpit could not complete the request to enable and start Node-RED:/);
     assert.match(f.els.result.textContent, /Job for nodered\.service failed/);
     assert.doesNotMatch(f.els.result.textContent, /reverted/i, 'must never claim or attempt a rollback on this path');
-    assert.match(f.els.result.textContent, /Cockpit reads Node-RED as enabled at boot now\. If you did not intend this state, open Cockpit Services and disable it there\./);
+    assert.match(f.els.result.textContent, /Cockpit reads Node-RED as enabled at boot now\. If you did not intend this state, disable Node-RED at boot in Cockpit Services\./);
     assert.match(f.els.result.textContent, /Cockpit Services/);
     assert.ok(!f.calls.some((c) => c.argv?.[1] === 'disable'), 'must never auto-compensate after a rejected enable');
 });
@@ -257,7 +269,7 @@ test('R3 (was R2 blocker 2) — a unit started by another operator during our pa
     await f.els.enable.click();
     assert.match(f.els.result.textContent, /Cockpit saved the password\. Cockpit could not complete the request to enable and start Node-RED:/);
     assert.doesNotMatch(f.els.result.textContent, /reverted/i, 'R3 removed the compensating disable this case used to exercise');
-    assert.match(f.els.result.textContent, /Cockpit reads Node-RED as enabled at boot now\. If you did not intend this state, open Cockpit Services and disable it there\./);
+    assert.match(f.els.result.textContent, /Cockpit reads Node-RED as enabled at boot now\. If you did not intend this state, disable Node-RED at boot in Cockpit Services\./);
     assert.ok(!f.calls.some((c) => c.argv?.[1] === 'disable'),
         'no compensation call of any kind on this path, so the concurrently-started unit can never be stopped by it');
     // Runtime state must have survived the whole flow, including the final refresh.
@@ -311,7 +323,7 @@ test('R3 finding 1 — an operator-owned enable landing between our fresh pre-re
     await f.els.enable.click();
     assert.match(f.els.result.textContent, /Cockpit saved the password\. Cockpit could not complete the request to enable and start Node-RED:/);
     assert.doesNotMatch(f.els.result.textContent, /reverted/i);
-    assert.match(f.els.result.textContent, /Cockpit reads Node-RED as enabled at boot now\. If you did not intend this state, open Cockpit Services and disable it there\./);
+    assert.match(f.els.result.textContent, /Cockpit reads Node-RED as enabled at boot now\. If you did not intend this state, disable Node-RED at boot in Cockpit Services\./);
     assert.ok(!f.calls.some((c) => c.argv?.[1] === 'disable'),
         'a fresh pre-read narrows the race window but cannot close it; this call must never guess and compensate');
 });
@@ -374,6 +386,6 @@ test('R3 — a partial unit-file write over a runtime-only link is reported hone
     assert.match(f.els.result.textContent, /Cockpit saved the password\. Cockpit could not complete the request to enable and start Node-RED:/);
     assert.doesNotMatch(f.els.result.textContent, /reverted/i);
     assert.doesNotMatch(f.els.result.textContent, /boot enablement was not changed/i);
-    assert.match(f.els.result.textContent, /Cockpit reads Node-RED as enabled at boot now\. If you did not intend this state, open Cockpit Services and disable it there\./);
+    assert.match(f.els.result.textContent, /Cockpit reads Node-RED as enabled at boot now\. If you did not intend this state, disable Node-RED at boot in Cockpit Services\./);
     assert.ok(!f.calls.some((c) => c.argv?.[1] === 'disable'));
 });
