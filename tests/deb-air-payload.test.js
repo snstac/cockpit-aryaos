@@ -6,7 +6,7 @@ const path = require('node:path');
 const test = require('node:test');
 
 // Keep aligned with the stock Air image and offline Air payload checks.
-const excluded = /(?<![\w-])ais(?![\w-])|ais[-_ ]?catcher|aiscot|maritime|aprs|direwolf|\bsik\b|sikw00f|gdl90|gdlcot|bt[-_ ]pan|bluetooth.{0,4}pan|gutcheck|acars|sapient|spyserver|gpscot/i;
+const excluded = /(?<![\w-])ais(?![\w-])|ais[-_ ]?catcher|aiscot|maritime|aprs|direwolf|\bsik\b|sikw00f|gdl90|gdlcot|bt[-_ ]pan|bluetooth.{0,4}pan|lincot|acars|sapient|spyserver|gpscot/i;
 const missing = ['nfpm', 'dpkg-deb'].filter((command) =>
     spawnSync(command, ['--version']).error?.code === 'ENOENT');
 

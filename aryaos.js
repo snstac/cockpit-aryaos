@@ -14,7 +14,7 @@ const TLS_DIR = "/etc/aryaos/tls";
 const TLS_GROUP = "tak-certs";
 // Gateways shown in the services card and restarted on save. AOS_SERVICES in
 // the site config wins when set.
-const DEFAULT_SERVICES = ["cotbridge", "adsbcot", "dronecot", "lincot", "readsb"];
+const DEFAULT_SERVICES = ["cotbridge", "adsbcot", "dronecot", "gutcheck", "readsb"];
 
 const $ = (id) => document.getElementById(id);
 const configFile = cockpit.file(CONFIG_PATH, { superuser: "try" });
@@ -306,7 +306,7 @@ const SERVICE_CAPS = {
     "ble-rid": ["dronecot-ble"],
     rid: ["dronecot-dronescout"],
 };
-const CORE_SERVICES = ["cotbridge", "lincot", "gpsd"];
+const CORE_SERVICES = ["cotbridge", "gutcheck", "gpsd"];
 
 function visibleService(app) {
     if (CORE_SERVICES.includes(app)) return true;
