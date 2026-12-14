@@ -140,7 +140,7 @@ test('refusal after save: enable denied with matching before/after disabled read
     await f.els.enable.click();
     assert.match(f.els.result.textContent, /password was saved/i);
     assert.match(f.els.result.textContent, /Access denied/);
-    assert.match(f.els.result.textContent, /observed disabled before this action and is observed disabled now/i);
+    assert.match(f.els.result.textContent, /showed disabled before this action\. It shows disabled now/i);
     assert.doesNotMatch(f.els.result.textContent, /not changed|unchanged/i,
         'matching disabled reads must never be reported as an unchanged claim');
     assert.ok(!f.calls.some((c) => c.argv?.[1] === 'disable'), 'must not compensate when enablement reads the same both times');
@@ -202,7 +202,7 @@ test('prior enablement: an already-enabled unit is reported via matching before/
     f.fill();
     await f.els.enable.click();
     assert.match(f.els.result.textContent, /password was saved/i);
-    assert.match(f.els.result.textContent, /observed enabled before this action and is observed enabled now/i);
+    assert.match(f.els.result.textContent, /showed enabled before this action\. It shows enabled now/i);
     assert.doesNotMatch(f.els.result.textContent, /remains enabled|unchanged/i,
         'matching enabled reads must never be reported as a "remains"/unchanged claim');
     assert.ok(!f.calls.some((c) => c.argv?.[1] === 'disable'), 'must never disable a unit that was already enabled at boot');
@@ -242,7 +242,7 @@ test('R2 blocker 1 — a stale pre-click poll is not ownership: another operator
     f.fill();
     await f.els.enable.click();
     assert.match(f.els.result.textContent, /password was saved/i);
-    assert.match(f.els.result.textContent, /observed enabled before this action and is observed enabled now/i);
+    assert.match(f.els.result.textContent, /showed enabled before this action\. It shows enabled now/i);
     assert.doesNotMatch(f.els.result.textContent, /remains enabled|unchanged/i);
     assert.ok(!f.calls.some((c) => c.argv?.[1] === 'disable'),
         'must never undo a boot-enablement change this session cannot show it made itself');

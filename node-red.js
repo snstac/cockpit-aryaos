@@ -118,7 +118,7 @@ async function enableFailureNote(wasEnabled) {
             // that — two matching observations — never a claim that nothing
             // happened in between: a self-caused or another operator's
             // intervening flip back to the same value reads identically.
-            return 'Boot enablement was observed disabled before this action and is observed disabled now.';
+            return 'Boot enablement showed disabled before this action. It shows disabled now.';
         }
         // wasEnabled is true or unknown: a known-disabled post-state alone never
         // proves nothing changed, so this is reported as an observation, not as
@@ -133,7 +133,7 @@ async function enableFailureNote(wasEnabled) {
         // policy as the matching-disabled case above: two matching reads
         // reported plainly, never a "remains"/"unchanged" claim that implies
         // nothing could have happened between them.
-        return 'Boot enablement was observed enabled before this action and is observed enabled now.';
+        return 'Boot enablement showed enabled before this action. It shows enabled now.';
     }
     // wasEnabled is false or unknown: boot enablement is now observed enabled,
     // but this request's own enable call did not succeed, so nothing here shows

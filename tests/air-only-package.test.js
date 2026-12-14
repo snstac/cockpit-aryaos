@@ -8,11 +8,12 @@ const root = path.join(__dirname, '..');
 const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
 
 // This tests the shipping declarations, not just a two-name string scan.
-test('public package contains only the site page and its Air-compatible assets', () => {
+test('public package contains only the site page, Node-RED controls, and Air-compatible assets', () => {
     const yaml = read('nfpm.yaml');
     const paths = [...yaml.matchAll(/^\s+dst: (\/usr\/share\/cockpit\/aryaos\/\S+)$/gm)].map((m) => m[1]);
     assert.deepEqual(paths.sort(), [
         'aryaos-basemap.js', 'aryaos.css', 'aryaos.js', 'index.html', 'manifest.json',
+        'node-red.html', 'node-red.js',
     ].map((name) => '/usr/share/cockpit/aryaos/' + name).sort());
     const manifest = JSON.parse(read('manifest.json'));
     assert.deepEqual(manifest.tools || {}, {});
