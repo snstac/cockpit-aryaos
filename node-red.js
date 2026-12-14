@@ -109,8 +109,8 @@ async function readEnabled() {
 async function enableFailureNote(wasEnabled) {
     const nowEnabled = await readEnabled();
     if (nowEnabled === null) {
-        return 'Its boot-enablement state could not be confirmed — check the status above or run ' +
-            '"systemctl status nodered.service" before relying on it being off at boot.';
+        return 'Cockpit cannot confirm if Node-RED starts at boot. Check the status above or run ' +
+            '"systemctl status nodered.service" before you assume it stays off at boot.';
     }
     if (nowEnabled === false) {
         if (wasEnabled === false) {
@@ -118,14 +118,14 @@ async function enableFailureNote(wasEnabled) {
             // that — two matching observations — never a claim that nothing
             // happened in between: a self-caused or another operator's
             // intervening flip back to the same value reads identically.
-            return 'Boot enablement showed disabled before this action. It shows disabled now.';
+            return 'Before the request, Cockpit read Node-RED as disabled at boot. Cockpit reads it as disabled at boot now.';
         }
         // wasEnabled is true or unknown: a known-disabled post-state alone never
         // proves nothing changed, so this is reported as an observation, not as
         // "unchanged".
         return wasEnabled === true
-            ? 'Boot enablement is now observed disabled, after being observed enabled before this action.'
-            : 'Boot enablement is now observed disabled; its state before this action could not be confirmed.';
+            ? 'Before the request, Cockpit read Node-RED as enabled at boot. Cockpit reads it as disabled at boot now.'
+            : 'Cockpit could not confirm if Node-RED was enabled at boot before the request. Cockpit reads it as disabled at boot now.';
     }
     // nowEnabled === true
     if (wasEnabled === true) {
@@ -133,7 +133,7 @@ async function enableFailureNote(wasEnabled) {
         // policy as the matching-disabled case above: two matching reads
         // reported plainly, never a "remains"/"unchanged" claim that implies
         // nothing could have happened between them.
-        return 'Boot enablement showed enabled before this action. It shows enabled now.';
+        return 'Before the request, Cockpit read Node-RED as enabled at boot. Cockpit reads it as enabled at boot now.';
     }
     // wasEnabled is false or unknown: boot enablement is now observed enabled,
     // but this request's own enable call did not succeed, so nothing here shows
@@ -141,8 +141,8 @@ async function enableFailureNote(wasEnabled) {
     // the same window). Never guess, and never act automatically — only an
     // operator who can see the full picture should decide whether to turn it
     // back off, and only through an explicit action of their own.
-    return 'Boot enablement is now observed enabled, though this request to enable Node-RED did not ' +
-        'complete. If that is not what you intended, open Cockpit Services and disable it there.';
+    return 'Cockpit reads Node-RED as enabled at boot now. ' +
+        'If you did not intend this state, open Cockpit Services and disable it there.';
 }
 
 async function change(action) {
@@ -189,9 +189,9 @@ async function change(action) {
         const detail = error.message || error;
         if (action === 'enable' && saved) {
             const note = await enableFailureNote(wasEnabled);
-            result.textContent = `The password was saved, but Node-RED could not be enabled or started: ${detail}. ${note}`;
+            result.textContent = `Cockpit saved the password. Cockpit could not complete the request to enable and start Node-RED: ${detail}. ${note}`;
         } else if (action !== 'disable' && !saved) {
-            result.textContent = `Could not set the Node-RED password: ${detail}. Node-RED was not enabled or started.`;
+            result.textContent = `Cockpit could not save the Node-RED password: ${detail}. Cockpit did not send the enable-and-start request.`;
         } else {
             result.textContent = `Could not complete the request: ${detail}`;
         }
