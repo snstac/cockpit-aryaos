@@ -45,12 +45,13 @@ function servicesFixture(caps, fallbackUnits = ['cotbridge', 'gpscot', 'gutcheck
             return match ? match[1] : null;
         },
         serviceList: () => fallbackUnits,
+        resolvedServiceList: () => Promise.resolve(fallbackUnits),
     };
     vm.createContext(context);
     vm.runInContext(source.slice(start, end), context);
     return {
         render(apps) { vm.runInContext(`renderServiceHealth(${JSON.stringify(apps)})`, context); return rows.map((row) => row.children[0].children[1].textContent); },
-        fallback() { vm.runInContext('refreshServicesFallback()', context); return rows.map((row) => row.children[0].children[1].textContent); },
+        async fallback() { await vm.runInContext('refreshServicesFallback()', context); return rows.map((row) => row.children[0].children[1].textContent); },
         setBackendCaps(caps) { context.roleData = { capabilities: caps }; },
     };
 }
@@ -68,6 +69,53 @@ test('stock service inventory contains only Air and core gateways while explicit
         ['cotbridge', 'aiscot', 'adsbcot', 'ais-catcher']);
 });
 
+test('missing inventory probes the installed publisher for fallback and save/restart', async () => {
+    const source = read('aryaos.js');
+    for (const publisher of ['lincot', 'gutcheck']) {
+        const calls = [];
+        const config = 'OTHER=keep\n';
+        const tbody = { set innerHTML(_v) {}, appendChild() {} };
+        const ctx = {
+            cockpit: {
+                spawn(args) {
+                    calls.push(args);
+                    if (args[0] === 'systemctl' && args[1] === 'is-active')
+                        return args[2] === publisher + '.service' ? Promise.resolve('active') : Promise.reject(new Error('inactive'));
+                    if (args[0] === 'systemctl' && args[1] === 'show')
+                        return Promise.resolve(args.at(-1) === publisher + '.service' ? 'loaded' : 'not-found');
+                    return Promise.resolve('');
+                },
+                file() { return { replace: () => Promise.resolve() }; },
+            },
+            configText: config,
+            roleData: { capabilities: 'adsb' },
+            $: (id) => id === 'cot-output-url' ? { value: 'udp+wo://127.0.0.1:28087' } : { querySelector: () => tbody },
+            document: { createElement: () => ({ appendChild() {} }), createTextNode: () => ({}) },
+            collectForm: () => config,
+            renderForm: () => {},
+            setStatus: () => {},
+            refreshServices: () => {},
+            visibleService: () => true,
+            CONFIG_PATH: '/fixture/config',
+        };
+        vm.createContext(ctx);
+        vm.runInContext(source.slice(source.indexOf('const DEFAULT_SERVICES ='), source.indexOf('const $ =')), ctx);
+        vm.runInContext(source.slice(source.indexOf('function getKey('), source.indexOf('/* --- Config card --- */')), ctx);
+        vm.runInContext(source.slice(source.indexOf('function saveConfig('), source.indexOf('/* --- TLS card --- */')), ctx);
+        vm.runInContext(source.slice(source.indexOf('/* --- Services card --- */'), source.indexOf('/* --- Software updates card --- */')), ctx);
+        await vm.runInContext('refreshServicesFallback()', ctx);
+        assert.ok(calls.some((args) => args[1] === 'show' && args.at(-1) === publisher + '.service'));
+        assert.equal(vm.runInContext(`positionServices.has(${JSON.stringify(publisher)})`, ctx), true);
+        assert.equal(vm.runInContext(`positionServices.has(${JSON.stringify(publisher === 'lincot' ? 'gutcheck' : 'lincot')})`, ctx), false);
+        calls.length = 0;
+        await vm.runInContext('saveConfig(true)', ctx);
+        const restart = calls.find((args) => args[1] === 'try-restart');
+        assert.ok(restart, 'save must reach restart');
+        assert.ok(restart.includes(publisher));
+        assert.ok(!restart.includes(publisher === 'lincot' ? 'gutcheck' : 'lincot'));
+    }
+});
+
 test('legacy neighbor role data renders only public Air labels', () => {
     const source = read('aryaos.js');
     const context = {};
@@ -81,29 +129,29 @@ test('legacy neighbor role data renders only public Air labels', () => {
 const apps = ['cotbridge', 'gpscot', 'gutcheck', 'gpsd', 'adsbcot', 'aiscot', 'dronecot-dji', 'sikw00fcot', 'lincot']
     .map((app) => ({ app, health: { state: 'disabled' } }));
 
-test('Air service table suppresses unrelated services, including the fallback path', () => {
+test('Air service table suppresses unrelated services, including the fallback path', async () => {
     const fixture = servicesFixture('adsb dji rid');
     assert.deepEqual(fixture.render(apps), ['cotbridge', 'gutcheck', 'gpsd', 'adsbcot', 'dronecot-dji']);
-    assert.deepEqual(fixture.fallback(), ['cotbridge', 'gutcheck', 'gpsd', 'adsbcot', 'dronecot-dji']);
+    assert.deepEqual(await fixture.fallback(), ['cotbridge', 'gutcheck', 'gpsd', 'adsbcot', 'dronecot-dji']);
 });
 
-test('disabled in-role service stays visible, and a non-Air custom cap still filters precisely', () => {
+test('disabled in-role service stays visible, and a non-Air custom cap still filters precisely', async () => {
     const fixture = servicesFixture('wifi-rid');
     const customApps = [...apps, { app: 'dronecot-wifi', health: { state: 'disabled' } }];
     assert.deepEqual(fixture.render(customApps), ['cotbridge', 'gutcheck', 'gpsd', 'dronecot-wifi']);
-    assert.deepEqual(fixture.fallback(), ['cotbridge', 'gutcheck', 'gpsd']);
+    assert.deepEqual(await fixture.fallback(), ['cotbridge', 'gutcheck', 'gpsd']);
 });
 
-test('out-of-scope capabilities cannot expose unrelated stock rows', () => {
+test('out-of-scope capabilities cannot expose unrelated stock rows', async () => {
     const fixture = servicesFixture('ais acars sik sapient');
     assert.deepEqual(fixture.render(apps), ['cotbridge', 'gutcheck', 'gpsd']);
-    assert.deepEqual(fixture.fallback(), ['cotbridge', 'gutcheck', 'gpsd']);
+    assert.deepEqual(await fixture.fallback(), ['cotbridge', 'gutcheck', 'gpsd']);
 });
 
-test('a UAT-only capability keeps its gateway row without exposing 1090 or maritime', () => {
+test('a UAT-only capability keeps its gateway row without exposing 1090 or maritime', async () => {
     const fixture = servicesFixture('uat');
     assert.deepEqual(fixture.render(apps), ['cotbridge', 'gutcheck', 'gpsd', 'adsbcot']);
-    assert.deepEqual(fixture.fallback(), ['cotbridge', 'gutcheck', 'gpsd', 'adsbcot']);
+    assert.deepEqual(await fixture.fallback(), ['cotbridge', 'gutcheck', 'gpsd', 'adsbcot']);
 });
 
 test('unknown role data fails closed for sensor rows rather than leaking off-role entries', () => {
@@ -117,11 +165,11 @@ test('a freshly applied role overrides the stale config snapshot when rendering 
     assert.deepEqual(fixture.render(apps), ['cotbridge', 'gutcheck', 'gpsd', 'adsbcot']);
 });
 
-test('older backend keeps LINCOT visible in health and fallback views', () => {
+test('older backend keeps LINCOT visible in health and fallback views', async () => {
     const older = apps.filter((item) => item.app !== 'gutcheck');
     const fixture = servicesFixture('adsb', ['cotbridge', 'gpscot', 'lincot', 'gpsd', 'adsbcot']);
     assert.deepEqual(fixture.render(older), ['cotbridge', 'gpsd', 'adsbcot', 'lincot']);
-    assert.deepEqual(fixture.fallback(), ['cotbridge', 'lincot', 'gpsd', 'adsbcot']);
+    assert.deepEqual(await fixture.fallback(), ['cotbridge', 'lincot', 'gpsd', 'adsbcot']);
 });
 
 test('new backend does not show stale LINCOT beside GutCheck', () => {
@@ -129,9 +177,9 @@ test('new backend does not show stale LINCOT beside GutCheck', () => {
     assert.deepEqual(fixture.render(apps), ['cotbridge', 'gutcheck', 'gpsd', 'adsbcot']);
 });
 
-test('unknown fallback inventory does not invent a position publisher', () => {
+test('unknown fallback inventory does not invent a position publisher', async () => {
     const fixture = servicesFixture('adsb', ['cotbridge', 'gpsd', 'adsbcot']);
-    assert.deepEqual(fixture.fallback(), ['cotbridge', 'gpsd', 'adsbcot']);
+    assert.deepEqual(await fixture.fallback(), ['cotbridge', 'gpsd', 'adsbcot']);
 });
 
 test('AntSDR detail remains hidden when DJI is outside the configured role', () => {

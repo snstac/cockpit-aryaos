@@ -49,6 +49,24 @@ function serviceList(text) {
     return raw.trim().split(/\s+/);
 }
 
+// A plugin upgrade can precede the overlay upgrade. Without an explicit
+// inventory, inspect the manager instead of assuming the new publisher exists.
+function resolvedServiceList(text) {
+    if (getKey(text || "", "AOS_SERVICES")) return Promise.resolve(serviceList(text));
+    const units = ["gutcheck", "lincot"];
+    const inspect = (unit) => Promise.all([
+        cockpit.spawn(["systemctl", "show", "-p", "LoadState", "--value", unit + ".service"],
+            { superuser: "try", err: "message" }).then((s) => s.trim() === "loaded", () => false),
+        cockpit.spawn(["systemctl", "is-active", unit + ".service"],
+            { superuser: "try", err: "message" }).then((s) => s.trim() === "active", () => false),
+    ]);
+    return Promise.all(units.map(inspect)).then(([gutcheck, legacy]) => {
+        const selected = gutcheck[1] ? "gutcheck" : legacy[1] ? "lincot" :
+            gutcheck[0] ? "gutcheck" : legacy[0] ? "lincot" : null;
+        return DEFAULT_SERVICES.filter((unit) => unit !== "gutcheck").concat(selected ? [selected] : []);
+    });
+}
+
 /* --- Config card --- */
 function renderForm(text) {
     $("cot-output-url").value = getKey(text, "ARYAOS_COT_OUTPUT_URL") || "udp+wo://239.2.3.1:6969";
@@ -77,7 +95,7 @@ function collectForm(text) {
 function saveConfig(restart) {
     const next = collectForm(configText);
     const el = $("save-status");
-    cockpit.spawn(["/usr/local/sbin/aryaos-site-output", $("cot-output-url").value.trim()],
+    return cockpit.spawn(["/usr/local/sbin/aryaos-site-output", $("cot-output-url").value.trim()],
         { superuser: "require", err: "message" })
         .then(() => cockpit.file(CONFIG_PATH, { superuser: "require" }).replace(next))
         .then(() => {
@@ -87,11 +105,11 @@ function saveConfig(restart) {
                 setStatus(el, "Saved.", true);
                 return;
             }
-            const units = serviceList(next);
-            return cockpit.spawn(["systemctl", "try-restart", "--"].concat(units),
-                { superuser: "require", err: "message" })
-                .then(() => setStatus(el, "Saved; sensor services restarted.", true))
-                .then(refreshServices);
+            return resolvedServiceList(next).then((units) =>
+                cockpit.spawn(["systemctl", "try-restart", "--"].concat(units),
+                    { superuser: "require", err: "message" })
+                    .then(() => setStatus(el, "Saved; sensor services restarted.", true))
+                    .then(refreshServices));
         })
         .catch((ex) => setStatus(el, "Failed: " + (ex.message || ex), false));
 }
@@ -353,7 +371,7 @@ function renderServiceHealth(apps) {
 }
 
 function refreshServicesFallback() {
-    const units = serviceList(configText);
+    return resolvedServiceList(configText).then((units) => {
     positionServices = new Set(units);
     const tbody = $("svc-table").querySelector("tbody");
     tbody.innerHTML = "";
@@ -375,6 +393,7 @@ function refreshServicesFallback() {
                 dot.className = state === "inactive" || state === "failed" ? "aos-dot inactive" : "aos-dot unknown";
                 tdState.textContent = state;
             });
+    });
     });
 }
 
