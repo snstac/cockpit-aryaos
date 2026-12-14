@@ -18,13 +18,17 @@ function unavailable(message) {
     running = false;
 }
 
+async function queryUnitState() {
+    const output = await cockpit.spawn(['systemctl', 'show', '--all',
+        '--property=LoadState,ActiveState,UnitFileState', unit], { err: 'message' });
+    return Object.fromEntries(output.trim().split('\n').map((line) => line.split('=', 2)));
+}
+
 async function refresh() {
     if (reading || busy) return;
     reading = true;
     try {
-        const output = await cockpit.spawn(['systemctl', 'show', '--all',
-            '--property=LoadState,ActiveState,UnitFileState', unit], { err: 'message' });
-        const props = Object.fromEntries(output.trim().split('\n').map((line) => line.split('=', 2)));
+        const props = await queryUnitState();
         if (props.LoadState === 'not-found') {
             unavailable('Node-RED is not installed. Install it before you can turn it on.');
             return;
@@ -56,6 +60,91 @@ async function refresh() {
     }
 }
 
+// Resolve a `show` reply to a strict tri-state: true (confirmed enabled), false
+// (confirmed disabled), or null (unknown). A load failure, a missing/blank
+// UnitFileState, or any value other than the two known ones is NOT "disabled":
+// treat it as unknown so a refused or incomplete read can never be read as proof
+// that nothing changed. `enabled-runtime` (a runtime-only, non-persistent link)
+// also resolves to unknown here on purpose: it is neither of the two persistent
+// states this tri-state distinguishes, and reporting code below never needs to
+// tell it apart from "unconfirmed" — both mean "do not claim to know this is
+// plain disabled, and never compensate on it".
+function parseEnabled(props) {
+    if (!props || props.LoadState !== 'loaded') return null;
+    if (props.UnitFileState === 'enabled') return true;
+    if (props.UnitFileState === 'disabled') return false;
+    return null;
+}
+
+async function readEnabled() {
+    try {
+        return parseEnabled(await queryUnitState());
+    } catch {
+        return null;
+    }
+}
+
+// Called only after the password was saved but `systemctl enable --now` rejected.
+// `wasEnabled` is a read taken immediately before THIS click's own enable call
+// (see change()) — the closest this page can get to "right before". A concurrent
+// operator can still write between that read and the privileged enable call
+// itself, or while the call is in flight, so even a fresh read narrows the race
+// window without closing it.
+//
+// Policy: this function never acts on what it observes, and never compensates
+// (no `systemctl enable`/`disable` call of any kind from here). Comparing a
+// before-read and an after-read can show what boot-enablement now reads, but it
+// cannot show WHO changed it, or whether anything changed in between at all:
+// our own call half-applying its link before the overall request failed, a
+// different operator's own independent change in the same window, and no
+// intervening change at all can all read back identically here. So every
+// branch below reports only the two observed states, in plain comparison
+// language — including the two cases where both reads come back the same
+// value, which are reported as two matching observations, never as an
+// "unchanged" or "no intervening change" claim: matching reads do not rule out
+// an intervening change, even one this page's own half-applied write caused
+// (ARYA-UI-06 R3/R4 finding). When the observed result is enabled and an
+// operator decides it should not be, they are pointed at Cockpit Services to
+// change it themselves.
+async function enableFailureNote(wasEnabled) {
+    const nowEnabled = await readEnabled();
+    if (nowEnabled === null) {
+        return 'Its boot-enablement state could not be confirmed — check the status above or run ' +
+            '"systemctl status nodered.service" before relying on it being off at boot.';
+    }
+    if (nowEnabled === false) {
+        if (wasEnabled === false) {
+            // Both reads are known and agree on "disabled". Report exactly
+            // that — two matching observations — never a claim that nothing
+            // happened in between: a self-caused or another operator's
+            // intervening flip back to the same value reads identically.
+            return 'Boot enablement was observed disabled before this action and is observed disabled now.';
+        }
+        // wasEnabled is true or unknown: a known-disabled post-state alone never
+        // proves nothing changed, so this is reported as an observation, not as
+        // "unchanged".
+        return wasEnabled === true
+            ? 'Boot enablement is now observed disabled, after being observed enabled before this action.'
+            : 'Boot enablement is now observed disabled; its state before this action could not be confirmed.';
+    }
+    // nowEnabled === true
+    if (wasEnabled === true) {
+        // Both reads are known and agree on "enabled" — the same observation
+        // policy as the matching-disabled case above: two matching reads
+        // reported plainly, never a "remains"/"unchanged" claim that implies
+        // nothing could have happened between them.
+        return 'Boot enablement was observed enabled before this action and is observed enabled now.';
+    }
+    // wasEnabled is false or unknown: boot enablement is now observed enabled,
+    // but this request's own enable call did not succeed, so nothing here shows
+    // this request is the reason (a different operator may have enabled it in
+    // the same window). Never guess, and never act automatically — only an
+    // operator who can see the full picture should decide whether to turn it
+    // back off, and only through an explicit action of their own.
+    return 'Boot enablement is now observed enabled, though this request to enable Node-RED did not ' +
+        'complete. If that is not what you intended, open Cockpit Services and disable it there.';
+}
+
 async function change(action) {
     if (busy || reading || setup.hidden) return;
     if (action === 'disable' ? $('disable').hidden : action === 'enable' ? $('enable').hidden : $('save').disabled) return;
@@ -75,6 +164,8 @@ async function change(action) {
     $('links').hidden = true;
     result.textContent = 'Working…';
     const privileged = { superuser: 'require', err: 'message' };
+    let saved = false;
+    let wasEnabled = null;
     try {
         if (action !== 'disable') {
             const process = cockpit.spawn(['/usr/local/sbin/aryaos-set-nodered-password'], privileged);
@@ -82,11 +173,28 @@ async function change(action) {
             $('password').value = '';
             $('confirm').value = '';
             await process;
+            saved = true;
+        }
+        if (action === 'enable') {
+            // Read current boot-enablement right before the mutating call. This
+            // narrows the race window compared with any earlier cached read, but
+            // does not close it (see enableFailureNote): another operator can
+            // still change boot-enablement after this read, or while the enable
+            // call below is in flight.
+            wasEnabled = await readEnabled();
         }
         if (action !== 'save') await cockpit.spawn(['systemctl', action, '--now', unit], privileged);
         result.textContent = action === 'save' ? 'Password updated.' : 'Service settings updated.';
     } catch (error) {
-        result.textContent = `Could not complete the request: ${error.message || error}`;
+        const detail = error.message || error;
+        if (action === 'enable' && saved) {
+            const note = await enableFailureNote(wasEnabled);
+            result.textContent = `The password was saved, but Node-RED could not be enabled or started: ${detail}. ${note}`;
+        } else if (action !== 'disable' && !saved) {
+            result.textContent = `Could not set the Node-RED password: ${detail}. Node-RED was not enabled or started.`;
+        } else {
+            result.textContent = `Could not complete the request: ${detail}`;
+        }
     } finally {
         busy = false;
         $('enable').disabled = false;
