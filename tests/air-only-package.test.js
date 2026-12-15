@@ -130,6 +130,41 @@ test('missing, mixed and stale inventories show and restart only the active publ
     assert.deepEqual([...excluded], ['cotbridge', 'adsbcot']);
 });
 
+test('empty inventory shows no publisher and save does not restart an empty target', async () => {
+    const source = read('aryaos.js');
+    const config = 'AOS_SERVICES=""\n';
+    const calls = [];
+    const rows = [];
+    const tbody = { set innerHTML(_v) { rows.length = 0; }, appendChild(row) { rows.push(row); } };
+    const ctx = {
+        cockpit: {
+            spawn(args) {
+                calls.push(args);
+                if (args[1] === 'show') return Promise.resolve(args.at(-1) === 'lincot.service' ? 'loaded' : 'not-found');
+                if (args[1] === 'is-active') return args[2] === 'lincot.service' ? Promise.resolve('active') : Promise.reject(Error('inactive'));
+                return Promise.resolve('');
+            },
+            file() { return { replace: () => Promise.resolve() }; },
+        },
+        configText: config, roleData: { capabilities: 'adsb' },
+        $: (id) => id === 'cot-output-url' ? { value: 'udp+wo://127.0.0.1:28087' } : { querySelector: () => tbody },
+        document: { createElement: () => ({ children: [], appendChild(node) { this.children.push(node); } }), createTextNode: (text) => ({ textContent: text }) },
+        collectForm: () => config, renderForm: () => {}, setStatus: () => {},
+        refreshServices: () => {}, visibleService: () => true, CONFIG_PATH: '/fixture/config',
+    };
+    vm.createContext(ctx);
+    vm.runInContext(source.slice(source.indexOf('const DEFAULT_SERVICES ='), source.indexOf('const $ =')), ctx);
+    vm.runInContext(source.slice(source.indexOf('function getKey('), source.indexOf('/* --- Config card --- */')), ctx);
+    vm.runInContext(source.slice(source.indexOf('function saveConfig('), source.indexOf('/* --- TLS card --- */')), ctx);
+    vm.runInContext(source.slice(source.indexOf('/* --- Services card --- */'), source.indexOf('/* --- Software updates card --- */')), ctx);
+    await vm.runInContext('refreshServicesFallback()', ctx);
+    assert.deepEqual(rows.map((row) => row.children[0].children[1].textContent).filter((name) => ['lincot', 'gutcheck'].includes(name)), []);
+    assert.equal(vm.runInContext('positionServices.size', ctx), 0);
+    calls.length = 0;
+    await vm.runInContext('saveConfig(true)', ctx);
+    assert.equal(calls.some((args) => args[1] === 'try-restart'), false);
+});
+
 test('legacy neighbor role data renders only public Air labels', () => {
     const source = read('aryaos.js');
     const context = {};

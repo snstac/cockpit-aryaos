@@ -46,8 +46,8 @@ function setKey(text, key, value) {
 
 function serviceList(text) {
     const raw = getKey(text || "", "AOS_SERVICES");
-    if (!raw) return DEFAULT_SERVICES;
-    return raw.trim().split(/\s+/);
+    if (raw === null) return DEFAULT_SERVICES;
+    return raw.trim() ? raw.trim().split(/\s+/) : [];
 }
 
 // An upgrade can precede the overlay upgrade. A saved inventory can still
@@ -57,7 +57,7 @@ function resolvedServiceList(text) {
     const listed = serviceList(text);
     const positionInventory = listed.filter((unit) => unit === "gutcheck" || unit === "lincot");
     // An explicit inventory without either publisher deliberately excludes both.
-    if (explicit && !positionInventory.length) return Promise.resolve(listed);
+    if (explicit !== null && !positionInventory.length) return Promise.resolve(listed);
     const units = ["gutcheck", "lincot"];
     const inspect = (unit) => Promise.all([
         cockpit.spawn(["systemctl", "show", "-p", "LoadState", "--value", unit + ".service"],
@@ -114,11 +114,16 @@ function saveConfig(restart) {
                 setStatus(el, "Saved.", true);
                 return;
             }
-            return resolvedServiceList(next).then((units) =>
-                cockpit.spawn(["systemctl", "try-restart", "--"].concat(units),
+            return resolvedServiceList(next).then((units) => {
+                if (!units.length) {
+                    setStatus(el, "Saved; no sensor services to restart.", true);
+                    return refreshServices();
+                }
+                return cockpit.spawn(["systemctl", "try-restart", "--"].concat(units),
                     { superuser: "require", err: "message" })
                     .then(() => setStatus(el, "Saved; sensor services restarted.", true))
-                    .then(refreshServices));
+                    .then(refreshServices);
+            });
         })
         .catch((ex) => setStatus(el, "Failed: " + (ex.message || ex), false));
 }
