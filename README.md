@@ -33,7 +33,7 @@ matching Cockpit plugin for browser-based management:
 | Aircraft via ADS-B (1090 MHz / 978 MHz UAT) | [adsbcot](https://github.com/snstac/adsbcot) | [cockpit-adsbcot](https://github.com/snstac/cockpit-adsbcot) |
 | Ships & vessels via AIS | [aiscot](https://github.com/snstac/aiscot) | [cockpit-aiscot](https://github.com/snstac/cockpit-aiscot), [cockpit-aiscatcher](https://github.com/snstac/cockpit-aiscatcher) |
 | Drone / UAS Remote ID (counter-UAS) | [dronecot](https://github.com/snstac/dronecot) | [cockpit-dronecot](https://github.com/snstac/cockpit-dronecot) |
-| Own position via GPS/GNSS | [lincot](https://github.com/snstac/lincot) | [cockpit-lincot](https://github.com/snstac/cockpit-lincot), [cockpit-gps](https://github.com/snstac/cockpit-gps) |
+| Own position via GPS/GNSS | [gutcheck](https://github.com/snstac/gutcheck) | AryaOS Site, [cockpit-gps](https://github.com/snstac/cockpit-gps) |
 | APRS amateur radio | [aprscot](https://github.com/snstac/aprscot) | — |
 | Weather stations | [windtak](https://github.com/snstac/windtak) | — |
 | CoT routing / TAK Server bridging | [cotbridge](https://github.com/snstac/cotbridge) | — |

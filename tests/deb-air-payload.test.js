@@ -6,7 +6,7 @@ const path = require('node:path');
 const test = require('node:test');
 
 // Keep aligned with the stock Air image and offline Air payload checks.
-const excluded = /(?<![\w-])ais(?![\w-])|ais[-_ ]?catcher|aiscot|maritime|aprs|direwolf|\bsik\b|sikw00f|gdl90|gdlcot|bt[-_ ]pan|bluetooth.{0,4}pan|gutcheck|acars|sapient|spyserver|gpscot/i;
+const excluded = /(?<![\w-])ais(?![\w-])|ais[-_ ]?catcher|aiscot|maritime|aprs|direwolf|\bsik\b|sikw00f|gdl90|gdlcot|bt[-_ ]pan|bluetooth.{0,4}pan|lincot|acars|sapient|spyserver|gpscot/i;
 const missing = ['nfpm', 'dpkg-deb'].filter((command) =>
     spawnSync(command, ['--version']).error?.code === 'ENOENT');
 
@@ -33,7 +33,14 @@ test('built Debian package payload contains only public Air assets and Node-RED 
             } else {
                 assert.ok(entry.isFile(), `Unexpected payload member type: ${relative}`);
                 files.push(file);
-                const match = fs.readFileSync(file, 'utf8').match(excluded);
+                const content = fs.readFileSync(file, 'utf8');
+                // The page may name the legacy service only to display it on
+                // an older backend. No legacy assets/routes enter the package.
+                const checked = entry.name === 'aryaos.js'
+                    ? content.replace(/"lincot"/g, '') : content;
+                if (entry.name === 'aryaos.js')
+                    assert.equal([...content.matchAll(/"lincot"/g)].length, 8);
+                const match = checked.match(excluded);
                 assert.ok(!match, `Excluded Air payload term '${match?.[0]}' in ${relative}`);
             }
         }

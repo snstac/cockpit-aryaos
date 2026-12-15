@@ -13,8 +13,9 @@ const CONFIG_PATH = "/etc/aryaos/aryaos-config.txt";
 const TLS_DIR = "/etc/aryaos/tls";
 const TLS_GROUP = "tak-certs";
 // Gateways shown in the services card and restarted on save. AOS_SERVICES in
-// the site config wins when set.
-const DEFAULT_SERVICES = ["cotbridge", "adsbcot", "dronecot", "lincot", "readsb"];
+// the site config supplies non-position services. Reconcile the position
+// publisher against systemd even if an older inventory names both.
+const DEFAULT_SERVICES = ["cotbridge", "adsbcot", "dronecot", "gutcheck", "readsb"];
 
 const $ = (id) => document.getElementById(id);
 const configFile = cockpit.file(CONFIG_PATH, { superuser: "try" });
@@ -45,8 +46,34 @@ function setKey(text, key, value) {
 
 function serviceList(text) {
     const raw = getKey(text || "", "AOS_SERVICES");
-    if (!raw) return DEFAULT_SERVICES;
-    return raw.trim().split(/\s+/);
+    if (raw === null) return DEFAULT_SERVICES;
+    return raw.trim() ? raw.trim().split(/\s+/) : [];
+}
+
+// An upgrade can precede the overlay upgrade. A saved inventory can still
+// name the retired publisher, so inspect the manager before choosing one.
+function resolvedServiceList(text) {
+    const explicit = getKey(text || "", "AOS_SERVICES");
+    const listed = serviceList(text);
+    const positionInventory = listed.filter((unit) => unit === "gutcheck" || unit === "lincot");
+    // An explicit inventory without either publisher deliberately excludes both.
+    if (explicit !== null && !positionInventory.length) return Promise.resolve(listed);
+    const units = ["gutcheck", "lincot"];
+    const inspect = (unit) => Promise.all([
+        cockpit.spawn(["systemctl", "show", "-p", "LoadState", "--value", unit + ".service"],
+            { superuser: "try", err: "message" }).then((s) => s.trim() === "loaded", () => false),
+        cockpit.spawn(["systemctl", "is-active", unit + ".service"],
+            { superuser: "try", err: "message" }).then((s) => s.trim() === "active", () => false),
+    ]);
+    return Promise.all(units.map(inspect)).then(([gutcheck, legacy]) => {
+        const selected = gutcheck[1] ? "gutcheck" : legacy[1] ? "lincot" :
+            positionInventory.find((unit) => unit === "gutcheck" && gutcheck[0] ||
+                unit === "lincot" && legacy[0]) ||
+            (gutcheck[0] ? "gutcheck" : legacy[0] ? "lincot" : null);
+        // One publisher in both the fallback table and Save-and-restart.
+        return listed.filter((unit) => unit !== "gutcheck" && unit !== "lincot")
+            .concat(selected ? [selected] : []);
+    });
 }
 
 /* --- Config card --- */
@@ -77,7 +104,7 @@ function collectForm(text) {
 function saveConfig(restart) {
     const next = collectForm(configText);
     const el = $("save-status");
-    cockpit.spawn(["/usr/local/sbin/aryaos-site-output", $("cot-output-url").value.trim()],
+    return cockpit.spawn(["/usr/local/sbin/aryaos-site-output", $("cot-output-url").value.trim()],
         { superuser: "require", err: "message" })
         .then(() => cockpit.file(CONFIG_PATH, { superuser: "require" }).replace(next))
         .then(() => {
@@ -87,11 +114,16 @@ function saveConfig(restart) {
                 setStatus(el, "Saved.", true);
                 return;
             }
-            const units = serviceList(next);
-            return cockpit.spawn(["systemctl", "try-restart", "--"].concat(units),
-                { superuser: "require", err: "message" })
-                .then(() => setStatus(el, "Saved; sensor services restarted.", true))
-                .then(refreshServices);
+            return resolvedServiceList(next).then((units) => {
+                if (!units.length) {
+                    setStatus(el, "Saved; no sensor services to restart.", true);
+                    return refreshServices();
+                }
+                return cockpit.spawn(["systemctl", "try-restart", "--"].concat(units),
+                    { superuser: "require", err: "message" })
+                    .then(() => setStatus(el, "Saved; sensor services restarted.", true))
+                    .then(refreshServices);
+            });
         })
         .catch((ex) => setStatus(el, "Failed: " + (ex.message || ex), false));
 }
@@ -306,9 +338,12 @@ const SERVICE_CAPS = {
     "ble-rid": ["dronecot-ble"],
     rid: ["dronecot-dronescout"],
 };
-const CORE_SERVICES = ["cotbridge", "lincot", "gpsd"];
+const CORE_SERVICES = ["cotbridge", "gutcheck", "gpsd"];
+let positionServices = new Set();
 
 function visibleService(app) {
+    // Mixed-version pages must show the publisher the running backend reports.
+    if (app === "lincot") return positionServices.has("lincot") && !positionServices.has("gutcheck");
     if (CORE_SERVICES.includes(app)) return true;
     const raw = roleData && typeof roleData.capabilities === "string"
         ? roleData.capabilities : (getKey(configText, "ARYAOS_CAPABILITIES") || "");
@@ -329,6 +364,7 @@ function refreshServices() {
 }
 
 function renderServiceHealth(apps) {
+    positionServices = new Set(apps.map((item) => item.app));
     const tbody = $("svc-table").querySelector("tbody");
     tbody.innerHTML = "";
     apps.filter((item) => visibleService(item.app)).forEach((item) => {
@@ -349,9 +385,11 @@ function renderServiceHealth(apps) {
 }
 
 function refreshServicesFallback() {
+    return resolvedServiceList(configText).then((units) => {
+    positionServices = new Set(units);
     const tbody = $("svc-table").querySelector("tbody");
     tbody.innerHTML = "";
-    serviceList(configText).filter(visibleService).forEach((u) => {
+    units.filter(visibleService).forEach((u) => {
         const tr = document.createElement("tr");
         const dot = document.createElement("span");
         dot.className = "aos-dot unknown";
@@ -369,6 +407,7 @@ function refreshServicesFallback() {
                 dot.className = state === "inactive" || state === "failed" ? "aos-dot inactive" : "aos-dot unknown";
                 tdState.textContent = state;
             });
+    });
     });
 }
 
