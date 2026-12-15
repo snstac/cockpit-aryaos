@@ -13,7 +13,8 @@ const CONFIG_PATH = "/etc/aryaos/aryaos-config.txt";
 const TLS_DIR = "/etc/aryaos/tls";
 const TLS_GROUP = "tak-certs";
 // Gateways shown in the services card and restarted on save. AOS_SERVICES in
-// the site config wins when set.
+// the site config supplies non-position services. Reconcile the position
+// publisher against systemd even if an older inventory names both.
 const DEFAULT_SERVICES = ["cotbridge", "adsbcot", "dronecot", "gutcheck", "readsb"];
 
 const $ = (id) => document.getElementById(id);
@@ -49,10 +50,14 @@ function serviceList(text) {
     return raw.trim().split(/\s+/);
 }
 
-// A plugin upgrade can precede the overlay upgrade. Without an explicit
-// inventory, inspect the manager instead of assuming the new publisher exists.
+// An upgrade can precede the overlay upgrade. A saved inventory can still
+// name the retired publisher, so inspect the manager before choosing one.
 function resolvedServiceList(text) {
-    if (getKey(text || "", "AOS_SERVICES")) return Promise.resolve(serviceList(text));
+    const explicit = getKey(text || "", "AOS_SERVICES");
+    const listed = serviceList(text);
+    const positionInventory = listed.filter((unit) => unit === "gutcheck" || unit === "lincot");
+    // An explicit inventory without either publisher deliberately excludes both.
+    if (explicit && !positionInventory.length) return Promise.resolve(listed);
     const units = ["gutcheck", "lincot"];
     const inspect = (unit) => Promise.all([
         cockpit.spawn(["systemctl", "show", "-p", "LoadState", "--value", unit + ".service"],
@@ -62,8 +67,12 @@ function resolvedServiceList(text) {
     ]);
     return Promise.all(units.map(inspect)).then(([gutcheck, legacy]) => {
         const selected = gutcheck[1] ? "gutcheck" : legacy[1] ? "lincot" :
-            gutcheck[0] ? "gutcheck" : legacy[0] ? "lincot" : null;
-        return DEFAULT_SERVICES.filter((unit) => unit !== "gutcheck").concat(selected ? [selected] : []);
+            positionInventory.find((unit) => unit === "gutcheck" && gutcheck[0] ||
+                unit === "lincot" && legacy[0]) ||
+            (gutcheck[0] ? "gutcheck" : legacy[0] ? "lincot" : null);
+        // One publisher in both the fallback table and Save-and-restart.
+        return listed.filter((unit) => unit !== "gutcheck" && unit !== "lincot")
+            .concat(selected ? [selected] : []);
     });
 }
 

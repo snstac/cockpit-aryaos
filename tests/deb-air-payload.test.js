@@ -39,7 +39,7 @@ test('built Debian package payload contains only public Air assets', {
                 const checked = entry.name === 'aryaos.js'
                     ? content.replace(/"lincot"/g, '') : content;
                 if (entry.name === 'aryaos.js')
-                    assert.equal([...content.matchAll(/"lincot"/g)].length, 5);
+                    assert.equal([...content.matchAll(/"lincot"/g)].length, 8);
                 const match = checked.match(excluded);
                 assert.ok(!match, `Excluded Air payload term '${match?.[0]}' in ${relative}`);
             }

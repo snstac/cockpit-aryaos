@@ -69,12 +69,17 @@ test('stock service inventory contains only Air and core gateways while explicit
         ['cotbridge', 'aiscot', 'adsbcot', 'ais-catcher']);
 });
 
-test('missing inventory probes the installed publisher for fallback and save/restart', async () => {
+test('missing, mixed and stale inventories show and restart only the active publisher', async () => {
     const source = read('aryaos.js');
     for (const publisher of ['lincot', 'gutcheck']) {
+      for (const config of [
+          'OTHER=keep\n',
+          'AOS_SERVICES="cotbridge lincot gutcheck adsbcot"\n',
+          'AOS_SERVICES="cotbridge gutcheck adsbcot"\n',
+      ]) {
         const calls = [];
-        const config = 'OTHER=keep\n';
-        const tbody = { set innerHTML(_v) {}, appendChild() {} };
+        const rows = [];
+        const tbody = { set innerHTML(_v) { rows.length = 0; }, appendChild(row) { rows.push(row); } };
         const ctx = {
             cockpit: {
                 spawn(args) {
@@ -90,7 +95,7 @@ test('missing inventory probes the installed publisher for fallback and save/res
             configText: config,
             roleData: { capabilities: 'adsb' },
             $: (id) => id === 'cot-output-url' ? { value: 'udp+wo://127.0.0.1:28087' } : { querySelector: () => tbody },
-            document: { createElement: () => ({ appendChild() {} }), createTextNode: () => ({}) },
+            document: { createElement: () => ({ children: [], appendChild(node) { this.children.push(node); } }), createTextNode: (text) => ({ textContent: text }) },
             collectForm: () => config,
             renderForm: () => {},
             setStatus: () => {},
@@ -104,6 +109,8 @@ test('missing inventory probes the installed publisher for fallback and save/res
         vm.runInContext(source.slice(source.indexOf('function saveConfig('), source.indexOf('/* --- TLS card --- */')), ctx);
         vm.runInContext(source.slice(source.indexOf('/* --- Services card --- */'), source.indexOf('/* --- Software updates card --- */')), ctx);
         await vm.runInContext('refreshServicesFallback()', ctx);
+        const shown = rows.map((row) => row.children[0].children[1].textContent);
+        assert.deepEqual(shown.filter((name) => ['lincot', 'gutcheck'].includes(name)), [publisher], config);
         assert.ok(calls.some((args) => args[1] === 'show' && args.at(-1) === publisher + '.service'));
         assert.equal(vm.runInContext(`positionServices.has(${JSON.stringify(publisher)})`, ctx), true);
         assert.equal(vm.runInContext(`positionServices.has(${JSON.stringify(publisher === 'lincot' ? 'gutcheck' : 'lincot')})`, ctx), false);
@@ -113,7 +120,14 @@ test('missing inventory probes the installed publisher for fallback and save/res
         assert.ok(restart, 'save must reach restart');
         assert.ok(restart.includes(publisher));
         assert.ok(!restart.includes(publisher === 'lincot' ? 'gutcheck' : 'lincot'));
+      }
     }
+    const ctx = { cockpit: { spawn: () => { throw Error('explicitly excluded publisher must not be probed'); } } };
+    vm.createContext(ctx);
+    vm.runInContext(source.slice(source.indexOf('const DEFAULT_SERVICES ='), source.indexOf('const $ =')), ctx);
+    vm.runInContext(source.slice(source.indexOf('function getKey('), source.indexOf('/* --- Config card --- */')), ctx);
+    const excluded = await vm.runInContext('resolvedServiceList(\'AOS_SERVICES="cotbridge adsbcot"\\n\')', ctx);
+    assert.deepEqual([...excluded], ['cotbridge', 'adsbcot']);
 });
 
 test('legacy neighbor role data renders only public Air labels', () => {
