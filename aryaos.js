@@ -39,7 +39,7 @@ function getKey(text, key) {
 function setKey(text, key, value) {
     const line = key + "=" + value;
     const re = new RegExp("^#?\\s*" + key + "=.*$", "m");
-    if (re.test(text)) return text.replace(re, line);
+    if (re.test(text)) return text.replace(re, () => line);
     return text.replace(/\n*$/, "\n") + line + "\n";
 }
 
@@ -863,7 +863,7 @@ function setHotspotPassword(password) {
             const line = "ap_password: " + password;
             const re = /^#?\s*ap_password:.*$/m;
             if (password) {
-                if (re.test(text)) text = text.replace(re, line);
+                if (re.test(text)) text = text.replace(re, () => line);
                 else text = text.replace(/\n*$/, "\n") + line + "\n";
             } else {
                 // Comment the setting out to return to an open AP.
