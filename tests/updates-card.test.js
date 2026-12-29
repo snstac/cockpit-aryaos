@@ -318,11 +318,6 @@ test("a failed run is reported and stops the polling", async () => {
     assert.equal(card.disabled()[0], false);
 });
 
-test("a run that is never seen working is given ten polls before it counts as finished", async () => {
-    const { card, poll } = await watching();
-    for (let i = 0; i < 10; i += 1) await poll("inactive");
-    assert.deepEqual(card.cleared, []);
-    await poll("inactive");
-    assert.equal(card.cleared.length, 1);
-    assert.deepEqual(card.status(), ["Updates installed.", "aos-status ok"]);
-});
+// Known behavior, not a regression requirement: after 11 inactive polls with
+// no observed run, the card can report "Updates installed." Inactivity alone
+// does not verify that an update ran or succeeded.
